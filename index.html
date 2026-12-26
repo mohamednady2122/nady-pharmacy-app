@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '4.1 — 2026-12-27';
+var APP_VERSION = '4.2 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1182,7 +1182,10 @@ function uploadCard() {
       + '<div style="font-weight:800;color:var(--ok)">اتحفظ ✔</div>'
       + '<div><b>النوع:</b> ' + esc(r.typeLabel) + '</div>'
       + '<div><b>الصفوف:</b> ' + nf(r.rows) + '</div>'
+      + (r.newInvoices === undefined || r.newInvoices === null ? ''
+          : '<div><b>فاتورة جديدة:</b> ' + nf(r.newInvoices) + ' · <b>متخطية لأنها مستوردة قبل كده:</b> ' + nf(r.skippedInvoices || 0) + '</div>')
       + '<div><b>رقم العملية:</b> ' + esc(r.importId) + '</div>'
+      + (r.replacedStock ? '<div class="card-s" style="margin-top:6px;font-weight:700">هيستبدل صورة المخزون السابقة</div>' : '')
       + (r.fileNote ? '<div class="card-s" style="margin-top:6px">' + esc(r.fileNote) + '</div>' : '')
       + '</div>'
       + '<div class="up-actions"><button onclick="resetUpload()">ارفع ملف تاني</button></div>';
@@ -1263,7 +1266,8 @@ function pollUpload(tries) {
       if (dd.done) {
         APP.upload = { stage: 'saved', result: { typeLabel: 'مبيعات', rows: dd.processed || 0,
           importId: dd.importId || '', items: dd.items || 0,
-          fileNote: 'اتجمّع في إحصاءات الأصناف — الأرقام ظاهرة في معدل بيع الأصناف.' } };
+          newInvoices: dd.newInvoices, skippedInvoices: dd.skippedInvoices,
+          fileNote: dd.note || 'اتجمّع في إحصاءات الأصناف — الأرقام ظاهرة في معدل بيع الأصناف.' } };
         render();
         load();
         return;
