@@ -642,17 +642,17 @@ function screenBudget() {
     + blRow('تكلفة المبيعات', m.cogs, 'minus')
     + blRow('إجمالي الربح', m.gross, 'strong')
     + blRow('مصاريف التشغيل', m.opex, 'minus')
-    + blRow('المرتبات', m.wages, 'minus' + (m.wagesPending ? 'pending' : ''))
+    + blRow('المرتبات (مصروف)', m.wages, 'minus')
     + blRow('صافي الربح', m.net, 'net')
     + '</div>';
 
   if (m.wages !== null) {
     var deduct = (m.withdrawn || 0) + (m.advance || 0);
     h += '<div class="card"><div class="card-h"><div class="card-t">تسوية المرتبات</div><div class="card-s">مش مصروف</div></div>'
-      + blRow('إجمالي المرتبات (مصروف)', m.wages, '')
+      + blRow('المرتبات كمصروف (إجمالي)', m.wages, '')
       + blRow('مسحوبات وسلف مخصومة', deduct, '')
-      + blRow('المتبقي يُصرف نقداً', m.settlement, 'strong')
-      + '<div class="card-s" style="margin-top:10px;line-height:1.8">الموظفين مسجّلين عملاء آجل، والبضاعة اللي بياخدوها محسوبة مبيعات في e-Stock، والمسحوبات والسلف بتتخصم من المرتب وقت الصرف. فالمصروف هو إجمالي المرتب، واللي هنا تسوية نقدية مش مصروف تاني.</div></div>';
+      + blRow('المدفوع من الخزنة (نقداً)', m.settlement, 'strong')
+      + '<div class="card-s" style="margin-top:10px;line-height:1.8">الموظفين مسجّلين عملاء آجل، والبضاعة اللي بياخدوها محسوبة مبيعات في e-Stock، والمسحوبات والسلف بتتخصم من المرتب وقت الصرف. فالمصروف هو إجمالي المرتب، والمدفوع من الخزنة هو الإجمالي ناقص المسحوبات والسلف. البندين منفصلين عشان محدش يقرأ الجنيه مرتين.</div></div>';
   }
   if (m.wagesGrossOnly) {
     h += '<div class="card" style="background:var(--warn-bg);border-color:#F3E0B5"><div style="font-size:12.5px;color:var(--warn);line-height:1.7">مرتبات ' + esc(m.label) + ': الإجمالي مش متسجّل في التبويب، فالرقم المعروض هو المرتب الأساسي — وهو الإجمالي حسب ما أكّدت.</div></div>';
