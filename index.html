@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '2.6 — 2026-12-26';
+var APP_VERSION = '2.7 — 2026-12-26';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1087,6 +1087,7 @@ function pollUpload(tries) {
       APP.upload = { stage: 'saved', result: dd };
       render();
       load();
+      setTimeout(function () { load(); }, 2500);
       return;
     }
     APP.upload = { stage: 'preview', preview: dd, b64: APP.upload.b64, token: APP.upload.token, name: APP.upload.name, type: dd.type };
