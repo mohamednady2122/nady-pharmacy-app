@@ -1220,7 +1220,7 @@ function rateSearch() {
       + d.items.map(function (it) {
           return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')">'
             + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
-            + '<div class="row-s">كود ' + esc(it.code || '—') + ' · ' + nf(it.lines) + ' سطر بيع</div></div>'
+            + '<div class="row-s">كود ' + esc(it.code || '—') + ' · ' + nf(it.occ) + ' مرة بيع</div></div>'
             + '<div class="row-v"><b>' + nf(it.qty) + '</b><span>كمية</span></div></div>';
         }).join('');
   });
