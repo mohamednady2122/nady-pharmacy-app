@@ -661,6 +661,35 @@ function screenBudget() {
       + '<div class="card-s" style="margin-top:8px">الأرقام دي من تبويب الميزانيه عنده، بتتحط هنا للمقارنة بس ومش بتدخل في الحساب.</div></div>';
   }
 
+  if (b.receivables || b.payables) {
+    var rec = b.receivables || {}, pay = b.payables || {};
+    var recSub = rec.ok
+      ? (rec.count + ' عميل عليهم مبالغ' + (rec.people && rec.people.length ? ' — أكبرهم: ' + rec.people.map(function (p) { return p.name + ' ' + egp(p.amount); }).join('، ') : ''))
+      : (rec.note || 'مقدرتش أقرأ التبويب');
+    var payNeg = (pay.people || []).some(function (p) { return p.amount < 0; });
+    var paySub = pay.ok
+      ? (((pay.people || []).length ? pay.people.map(function (p) { return p.name + ' ' + egp(p.amount); }).join('، ') : 'مفيش أرصدة')
+         + (payNeg ? ' — الأرصدة فيها موجب وسالب، والاتجاه مش مؤكد من التبويب نفسه.' : ''))
+      : (pay.note || 'مقدرتش أقرأ التبويب');
+    h += '<div class="card"><div class="card-h"><div class="card-t">المستحقات</div><div class="card-s">تبويب العملاء والموردين</div></div>'
+      + blRow('العملاء (لك — فلوس عند العملاء)', rec.ok ? rec.total : null, '')
+      + '<div class="card-s" style="margin:-6px 0 10px">' + esc(recSub) + '</div>'
+      + blRow('الموردين (عليك — فلوس عليك)', pay.ok ? pay.total : null, '')
+      + '<div class="card-s" style="margin-top:-6px">' + esc(paySub) + '</div></div>';
+  }
+  if (b.stock) {
+    h += '<div class="card"><div class="card-h"><div class="card-t">المخزون</div><div class="card-s">تبويب الميزانيه</div></div>'
+      + blRow('قيمة المخزون (آخر المده)', b.stock.costValue, 'strong')
+      + blRow('فرق المخزون', b.stock.diff, '')
+      + '<div class="card-s" style="margin-top:8px">قيمة المخزون بسعر البيع تحتاج تصدير المخزون من e-Stock، ولسه مش موجود.</div></div>';
+  }
+  if (b.cash && b.cash.ok) {
+    h += '<div class="card"><div class="card-h"><div class="card-t">الخزنة</div><div class="card-s">تبويب الخزنه' + (b.cash.month ? ' — ' + esc(monthName(b.cash.month)) : '') + '</div></div>'
+      + blRow('رصيد الخزنة', b.cash.balance, 'strong')
+      + blRow('داخل الشهر', b.cash.monthIn, '')
+      + blRow('خارج الشهر', b.cash.monthOut, 'minus')
+      + '</div>';
+  }
   if (b.gaps && b.gaps.length) {
     h += '<div class="card"><div class="card-h"><div class="card-t">اللي لسه ناقص</div></div>'
       + b.gaps.map(function (g) { return '<div style="display:flex;gap:8px;font-size:12px;color:var(--muted);line-height:1.7;padding:4px 0"><span>•</span><span>' + esc(g) + '</span></div>'; }).join('')
