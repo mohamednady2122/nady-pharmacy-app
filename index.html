@@ -138,6 +138,18 @@ img{display:block}
 .demo-banner{background:var(--warn-bg);color:var(--warn);border-bottom:1px solid #F2DFB4;font-size:11.5px;font-weight:700;text-align:center;padding:7px 12px}
 .about{display:flex;align-items:center;gap:14px}
 .about img{width:96px;height:auto;flex:0 0 auto}
+.btn-up{display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(150deg,#00306F,#004A93);color:#fff;font-weight:800;font-size:14px;border-radius:14px;padding:14px 16px;cursor:pointer;box-shadow:0 6px 16px rgba(0,48,111,.18);margin-top:4px}
+.btn-up:active{transform:translateY(1px)}
+.up-row{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:6px;font-size:11.5px;padding:6px 0;border-top:1px solid var(--line)}
+.up-row div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up-head{color:var(--muted);font-weight:700;border-top:0}
+.up-actions{display:flex;gap:8px;margin-top:12px}
+.up-actions button{flex:1;border-radius:12px;padding:12px;font-weight:800;font-size:13.5px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.up-actions .ok{background:#0E7C66;color:#fff;border-color:#0E7C66}
+.up-actions .no{background:#fff;color:var(--bad);border-color:#F3C7C2}
+.up-type{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.up-type button{padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:12px;font-weight:700;color:var(--muted)}
+.up-type button.on{background:#00306F;color:#fff;border-color:#00306F}
 .about-t{font-size:13px;font-weight:800}
 .about-s{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.7}
 .foot{text-align:center;color:#9BAABB;font-size:10.5px;padding:14px 0 6px}
@@ -160,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '2.5 — 2026-12-26';
+var APP_VERSION = '2.6 — 2026-12-26';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -952,14 +964,15 @@ function screenReports() {
 /* ---------- imports ---------- */
 function screenImports() {
   var d = APP.data, rows = d.imports || [];
-  var h = '';
+  var h = uploadCard();
   if (!rows.length) {
-    return '<div class="card" style="margin-top:0"><div class="empty"><div class="empty-ico">' + I.imports + '</div>'
+    h += '<div class="card"><div class="empty"><div class="empty-ico">' + I.imports + '</div>'
       + '<div class="empty-t">لم يتم استيراد أي ملف بعد</div>'
-      + '<div class="empty-s">تحط ملف تصدير e-Stock في ملف الصيدلية، والنظام يقرأه ويحوّله لمبيعات ومشتريات ومخزون، وبعدها التحليل يحدّث أرقام الشاشات.</div>'
+      + '<div class="empty-s">ارفع تصدير e-Stock من فوق، والنظام يقرأه على السيرفر ويعرضه عليك قبل ما يحفظ أي حاجة.</div>'
       + '</div></div>';
+    return h;
   }
-  h += '<div class="card" style="margin-top:0"><div class="card-h"><div class="card-t">ملفات مستوردة</div><div class="card-s">' + rows.length + ' ملف</div></div>'
+  h += '<div class="card"><div class="card-h"><div class="card-t">ملفات مستوردة</div><div class="card-s">' + rows.length + ' ملف</div></div>'
     + rows.slice(0, 30).map(function (r) {
       var st = (r.status || '').toLowerCase();
       var cls = st.indexOf('fail') >= 0 || st.indexOf('error') >= 0 || st.indexOf('خطأ') >= 0 ? 'down' : (st ? 'up' : 'flat');
@@ -970,6 +983,126 @@ function screenImports() {
     }).join('') + '</div>';
   return h;
 }
+
+/* ---------- upload ---------- */
+var UP_TYPES = [['sales', 'مبيعات'], ['purchases', 'مشتريات'], ['stock', 'مخزون'], ['items', 'أصناف']];
+
+function uploadCard() {
+  var up = APP.upload || {};
+  var h = '<div class="card" style="margin-top:0"><div class="card-h"><div class="card-t">ارفع ملف من تليفونك</div>'
+    + '<div class="card-s">تصدير e-Stock — Excel أو CSV</div></div>';
+
+  if (up.stage === 'working') {
+    h += '<div class="card-s" style="padding:10px 0">جاري قراءة الملف على السيرفر…</div>';
+  } else if (up.stage === 'preview' && up.preview) {
+    var p = up.preview;
+    var type = up.type || p.type;
+    h += '<div style="font-size:12.5px;line-height:1.9">'
+      + '<div><b>الملف:</b> ' + esc(p.name) + '</div>'
+      + '<div><b>النوع اللي اتقرأ:</b> ' + esc(p.typeLabel) + '</div>'
+      + '<div><b>عدد الصفوف:</b> ' + nf(p.rowCount) + '</div>'
+      + '<div><b>الفترة:</b> ' + (p.dateRange && p.dateRange.from ? esc(p.dateRange.from) + ' → ' + esc(p.dateRange.to) : 'مفيش عمود تاريخ') + '</div>'
+      + '</div>'
+      + '<div class="card-s" style="margin-top:10px">لو النوع غلط، غيّره من هنا قبل الحفظ:</div>'
+      + '<div class="up-type">' + UP_TYPES.map(function (t) {
+          return '<button class="' + (t[0] === type ? 'on' : '') + '" onclick="setUploadType(\'' + t[0] + '\')">' + t[1] + '</button>';
+        }).join('') + '</div>'
+      + '<div class="card-s" style="margin-top:12px">أول ' + Math.min(5, (p.sample || []).length) + ' صفوف زي ما هتتقرأ:</div>'
+      + '<div style="margin-top:6px">'
+      + '<div class="up-row up-head">' + (p.headers || []).slice(0, 4).map(function (x) { return '<div>' + esc(x) + '</div>'; }).join('') + '</div>'
+      + (p.sample || []).map(function (r) {
+          return '<div class="up-row">' + r.slice(0, 4).map(function (c) { return '<div>' + esc(c) + '</div>'; }).join('') + '</div>';
+        }).join('')
+      + '</div>'
+      + (p.note ? '<div class="card-s" style="margin-top:8px;color:#8A5A00">' + esc(p.note) + '</div>' : '')
+      + '<div class="up-actions"><button class="ok" onclick="confirmUpload()">تمام، احفظ</button>'
+      + '<button class="no" onclick="cancelUpload()">مش كده</button></div>';
+  } else if (up.stage === 'saved' && up.result) {
+    var r = up.result;
+    h += '<div style="font-size:12.5px;line-height:1.9">'
+      + '<div style="font-weight:800;color:var(--ok)">اتحفظ ✔</div>'
+      + '<div><b>النوع:</b> ' + esc(r.typeLabel) + '</div>'
+      + '<div><b>الصفوف:</b> ' + nf(r.rows) + '</div>'
+      + '<div><b>رقم العملية:</b> ' + esc(r.importId) + '</div>'
+      + (r.fileNote ? '<div class="card-s" style="margin-top:6px">' + esc(r.fileNote) + '</div>' : '')
+      + '</div>'
+      + '<div class="up-actions"><button onclick="resetUpload()">ارفع ملف تاني</button></div>';
+  } else if (up.stage === 'error') {
+    h += '<div style="font-size:12.5px;line-height:1.9;color:var(--bad)">' + esc(up.error || 'حصل خطأ') + '</div>'
+      + '<div class="up-actions"><button onclick="resetUpload()">جرّب تاني</button></div>';
+  } else {
+    h += '<label class="btn-up" for="upfile">ارفع ملف من تليفونك</label>'
+      + '<input id="upfile" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="pickUpload(this)">'
+      + '<div class="card-s" style="margin-top:8px;line-height:1.8">الملف بيتقرأ على السيرفر، وهتشوف معاينة قبل أي حفظ. مفيش أي كتابة في ملف المحاسبة بتاعك.</div>';
+  }
+  return h + '</div>';
+}
+
+function pickUpload(input) {
+  var f = input && input.files && input.files[0];
+  if (!f) return;
+  if (f.size > 8 * 1024 * 1024) { APP.upload = { stage: 'error', error: 'الملف أكبر من 8 ميجا — ارفع تصدير الشهر لوحده.' }; render(); return; }
+  APP.upload = { stage: 'working', name: f.name, type: '' };
+  render();
+  var fr = new FileReader();
+  fr.onload = function () {
+    var res = String(fr.result || '');
+    var b64 = res.indexOf(',') > -1 ? res.slice(res.indexOf(',') + 1) : res;
+    APP.upload.b64 = b64;
+    APP.upload.token = 'up' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    postUpload('preview');
+  };
+  fr.onerror = function () { APP.upload = { stage: 'error', error: 'مقدرتش أقرأ الملف من التليفون' }; render(); };
+  fr.readAsDataURL(f);
+}
+
+function postUpload(action) {
+  var up = APP.upload || {};
+  var body = JSON.stringify({ action: action, name: up.name, b64: up.b64, token: up.token, type: up.type || '' });
+  APP.upload.stage = 'working';
+  APP.upload.pendingAction = action;
+  render();
+  fetch(API_BASE, { method: 'POST', mode: 'no-cors', body: body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+    .then(function () { pollUpload(0); })
+    .catch(function () { pollUpload(0); });
+}
+
+function pollUpload(tries) {
+  var up = APP.upload || {};
+  if (!up.token) return;
+  if (tries > 12) {
+    APP.upload = { stage: 'error', error: 'السيرفر اتأخر في الرد. جرّب تاني.' };
+    render(); return;
+  }
+  var cbName = 'nadyup' + Date.now();
+  var done = false;
+  window[cbName] = function (dd) {
+    if (done) return; done = true;
+    if (!dd || !dd.ok) {
+      if (dd && dd.error) { APP.upload = { stage: 'error', error: dd.error }; render(); return; }
+      setTimeout(function () { pollUpload(tries + 1); }, 1200);
+      return;
+    }
+    if (APP.upload.pendingAction === 'commit') {
+      APP.upload = { stage: 'saved', result: dd };
+      render();
+      load();
+      return;
+    }
+    APP.upload = { stage: 'preview', preview: dd, b64: APP.upload.b64, token: APP.upload.token, name: APP.upload.name, type: dd.type };
+    render();
+  };
+  var s = document.createElement('script');
+  s.src = API_BASE + '?page=uploadStatus&token=' + encodeURIComponent(up.token) + '&callback=' + cbName + '&t=' + Date.now();
+  s.onerror = function () { if (done) return; done = true; setTimeout(function () { pollUpload(tries + 1); }, 1200); };
+  document.body.appendChild(s);
+  setTimeout(function () { if (!done) { done = true; pollUpload(tries + 1); } }, 4000);
+}
+
+function setUploadType(t) { if (APP.upload) { APP.upload.type = t; render(); } }
+function cancelUpload() { APP.upload = null; render(); }
+function resetUpload() { APP.upload = null; render(); }
+function confirmUpload() { if (APP.upload && APP.upload.stage === 'preview') postUpload('commit'); }
 
 /* ---------- boot ---------- */
 (function () {
