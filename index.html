@@ -614,7 +614,7 @@ function screenCash() {
 /* ---------- budget ---------- */
 function mizMonth(key) {
   var b = (APP.data && APP.data.budget) || {};
-  var list = (b.miz || []).filter(function (x) { return x.qr !== null && x.qr !== undefined; });
+  var list = (b.miz || []).filter(function (x) { return x.qr !== null && x.qr !== undefined && x.complete; });
   if (!list.length) return null;
   var hit = list.filter(function (x) { return x.month === key; })[0];
   return hit || list[list.length - 1];
@@ -650,7 +650,7 @@ function screenBudget() {
   if (APP.demo && (!b || !b.months || !b.months.length)) b = demoBudget();
   if (!b) b = { ok: true, months: [], miz: [] };
 
-  var mizAll = (b.miz || []).filter(function (x) { return x.qr !== null && x.qr !== undefined; });
+  var mizAll = (b.miz || []).filter(function (x) { return x.qr !== null && x.qr !== undefined && x.complete; });
   var key = APP.bMonth || (mizAll.length ? mizAll[mizAll.length - 1].month : null);
   var mz = mizMonth(key);
 
@@ -782,7 +782,7 @@ function demoBudget() {
       custOpen: r[5], custClose: r[6], custDiff: r[6] - r[5],
       suppOpen: r[7], suppClose: r[8], suppPaid: r[7] - r[8],
       profitNet: r[1] - r[2], cashNet: (r[1] - r[2]) - (r[4] - r[3]) - (r[6] - r[5]) - (r[7] - r[8]),
-      hisNet: r[9] };
+      hisNet: r[9], complete: true };
   });
   return { ok: true, months: mk, latest: mk[mk.length - 1], miz: miz, totals: { opening: 3420, advances: 1150 },
     cross: { expenses: 15177, sales: 220000 },
