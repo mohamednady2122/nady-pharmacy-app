@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '3.6 — 2026-12-26';
+var APP_VERSION = '3.7 — 2026-12-26';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -648,58 +648,73 @@ function chartSvg(rows) {
 /* ---------- items ---------- */
 function screenItems() {
   var d = APP.data;
-  var months = [];
-  (d.monthly || []).forEach(function (m) { months.push(m.month); });
-  (d.items || []).forEach(function (i) { if (i.month && months.indexOf(i.month) < 0) months.push(i.month); });
-  months = months.filter(Boolean).sort();
-  if (!APP.month || months.indexOf(APP.month) < 0) APP.month = months.length ? months[months.length - 1] : '';
-
-  var h = '<div class="search">' + I.search + '<input id="q" placeholder="ابحث باسم الصنف أو الكود" value="' + esc(APP.q) + '" oninput="APP.q=this.value;renderItemsOnly()"></div>';
-
+  var top = d.itemsTop || {};
+  var months = (d.itemMonths || Object.keys(top)).filter(function (m) { return top[m]; }).sort();
+  if (months.length) {
+    if (!APP.month || months.indexOf(APP.month) < 0) APP.month = months[months.length - 1];
+  }
+  var h = '<div class="search">' + I.search + '<input id="q" placeholder="ابحث باسم الصنف أو الكود" value="' + esc(APP.q) + '" oninput="itemsTyped(this.value)"></div>';
   if (!months.length) return h + emptyCard('لا يوجد تقرير أصناف بعد', 'يظهر هذا التقرير بعد أول تحليل لحركة الأصناف.');
 
   h += '<div class="months">' + months.slice().reverse().map(function (m) {
     return '<button class="mchip' + (m === APP.month ? ' on' : '') + '" onclick="pickMonth(\'' + m + '\')">' + esc(monthName(m)) + '</button>';
   }).join('') + '</div>';
 
-  var rows = (d.items || []).filter(function (i) { return i.month === APP.month; });
-  if (APP.q) {
-    var q = APP.q.trim();
-    rows = rows.filter(function (i) { return (i.name || '').indexOf(q) >= 0 || (i.code || '').indexOf(q) >= 0; });
-  }
-  rows.sort(function (a, b) { return (b.sales || 0) - (a.sales || 0); });
-
-  var totalSales = rows.reduce(function (a, r) { return a + (r.sales || 0); }, 0);
-  var totalProfit = rows.reduce(function (a, r) { return a + (r.profit || 0); }, 0);
-
+  var pack = top[APP.month] || { count: 0, total: 0, items: [] };
   h += '<div class="grid2" style="margin-top:0;margin-bottom:12px">'
-    + kpi('مبيعات ' + shortMonth(APP.month), egp(totalSales), 'ج.م', rows.length + ' صنف', I.trend, 'teal')
-    + kpi('أرباح الأصناف', egp(totalProfit), 'ج.م', 'نفس الشهر', I.coins, '')
+    + kpi('مبيعات ' + shortMonth(APP.month), egp(pack.total), 'ج.م', nf(pack.count) + ' صنف اتباع', I.trend, 'teal')
+    + kpi('عدد الأصناف', nf(pack.count), 'صنف', 'اتحركوا في الشهر ده', I.items, '')
     + '</div>';
-
-  if (!rows.length) return h + emptyCard('لا توجد أصناف في هذا الشهر', 'اختر شهراً آخر أو امسح البحث.');
-
-  h += '<div class="card"><div id="itemsList">' + itemsListHtml(rows) + '</div></div>';
+  h += '<div class="card"><div id="itemsList">' + itemsListHtml(pack.items) + '</div></div>';
   return h;
 }
 
 function itemsListHtml(rows) {
+  if (!rows || !rows.length) return '<div class="empty"><div class="empty-t">لا أصناف في الشهر ده</div><div class="empty-s">اختر شهراً آخر.</div></div>';
   return rows.map(function (it) {
-    return '<div class="row"><div class="row-main"><div class="row-t">' + esc(it.name) + '</div>'
-      + '<div class="row-s">' + (it.code ? esc(it.code) + ' · ' : '') + nf(it.qty) + ' وحدة · ربح ' + egp(it.profit) + ' ج.م</div></div>'
+    return '<div class="row"' + (it.code ? ' style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')"' : '') + '>'
+      + '<div class="row-main"><div class="row-t">' + esc(it.name) + '</div>'
+      + '<div class="row-s">' + (it.code ? esc(it.code) + ' · ' : '') + nf(it.qty) + ' وحدة · ' + nf(it.occ) + ' مرة بيع</div></div>'
       + '<div class="row-v"><b>' + egp(it.sales) + '</b><span>ج.م</span></div></div>';
   }).join('');
 }
 
-function renderItemsOnly() {
+var itemsTimer = null;
+function itemsTyped(v) {
+  APP.q = v;
+  clearTimeout(itemsTimer);
+  itemsTimer = setTimeout(itemsSearch, 320);
+}
+
+function itemsSearch() {
   var el = document.getElementById('itemsList');
   if (!el) return;
-  var d = APP.data, q = (APP.q || '').trim();
-  var rows = (d.items || []).filter(function (i) { return i.month === APP.month; });
-  if (q) rows = rows.filter(function (i) { return (i.name || '').indexOf(q) >= 0 || (i.code || '').indexOf(q) >= 0; });
-  rows.sort(function (a, b) { return (b.sales || 0) - (a.sales || 0); });
-  el.innerHTML = rows.length ? itemsListHtml(rows) : '<div class="empty"><div class="empty-t">لا نتائج</div><div class="empty-s">جرّب كلمة أخرى.</div></div>';
+  var q = String(APP.q || '').trim();
+  if (!q) {
+    var pack = ((APP.data && APP.data.itemsTop) || {})[APP.month] || { items: [] };
+    el.innerHTML = itemsListHtml(pack.items);
+    return;
+  }
+  el.innerHTML = '<div class="card-s">بيدوّر…</div>';
+  jsonpGet(API_BASE + '?page=itemSearch&q=' + encodeURIComponent(q) + '&by=name', function (d) {
+    var box = document.getElementById('itemsList');
+    if (!box) return;
+    if (!d || !d.ok) { box.innerHTML = '<div class="card-s" style="color:var(--bad)">' + esc((d && d.error) || 'مقدرتش أدور دلوقتي') + '</div>'; return; }
+    if (!d.items || !d.items.length) {
+      box.innerHTML = '<div class="empty"><div class="empty-t">لا نتائج</div><div class="empty-s">جرّب كلمة أخرى أو ابحث بالكود.</div></div>';
+      return;
+    }
+    box.innerHTML = '<div class="card-s" style="margin-bottom:6px">' + nf(d.total) + ' نتيجة — بيظهر أول ' + d.items.length + ' · الأرقام إجمالي كل الشهور</div>'
+      + d.items.map(function (it) {
+          return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')">'
+            + '<div class="row-main"><div class="row-t">' + esc(it.name) + '</div>'
+            + '<div class="row-s">' + (it.code ? esc(it.code) + ' · ' : '') + nf(it.qty) + ' وحدة · ' + nf(it.occ) + ' مرة بيع</div></div>'
+            + '<div class="row-v"><b>‹</b></div></div>';
+        }).join('');
+  });
 }
+
+function renderItemsOnly() { itemsSearch(); }
 
 function pickMonth(m) { APP.month = m; render(); }
 
