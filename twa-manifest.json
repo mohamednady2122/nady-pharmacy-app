@@ -11,17 +11,22 @@
   "backgroundColor": "#F6F8FA",
   "startUrl": "/nady-pharmacy-app/",
   "iconUrl": "https://mohamednady2122.github.io/nady-pharmacy-app/icon-512.png",
-  "maskableIconUrl": "https://mohamednady2122.github.io/nady-pharmacy-app/icon-512.png",
+  "maskableIconUrl": "https://mohamednady2122.github.io/nady-pharmacy-app/icon-maskable-512.png",
   "webManifestUrl": "https://mohamednady2122.github.io/nady-pharmacy-app/manifest.json",
   "appVersionName": "1.0.0",
   "appVersionCode": 1,
   "enableNotifications": false,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
-  "signingKey": { "path": "./android.keystore", "alias": "nady" },
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "nady"
+  },
   "fallbackType": "customtabs",
   "features": {},
-  "alphaDependencies": { "enabled": false },
+  "alphaDependencies": {
+    "enabled": false
+  },
   "isChromeOSOnly": false,
   "orientation": "portrait",
   "fingerprints": [],
