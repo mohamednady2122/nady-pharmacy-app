@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '3.0 — 2026-12-26';
+var APP_VERSION = '3.1 — 2026-12-26';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1015,7 +1015,9 @@ function uploadCard() {
     h += '<div style="font-size:12.5px;line-height:1.9">'
       + '<div><b>الملف:</b> ' + esc(p.name) + '</div>'
       + '<div><b>النوع اللي اتقرأ:</b> ' + esc(p.typeLabel) + '</div>'
-      + '<div><b>عدد الصفوف:</b> ' + nf(p.rowCount) + '</div>'
+      + '<div><b>' + (p.sales && p.sales.ok ? 'الفواتير والبنود:' : (p.stock && p.stock.ok ? 'الأصناف:' : 'عدد الصفوف:')) + '</b> '
+      + (p.sales && p.sales.ok ? nf(p.sales.invoices) + ' فاتورة · ' + nf(p.sales.lines) + ' بند'
+         : (p.stock && p.stock.ok ? nf(p.stock.items) + ' صنف' : nf(p.rowCount))) + '</div>'
       + '<div><b>الفترة:</b> ' + (p.dateRange && p.dateRange.from ? esc(p.dateRange.from) + ' → ' + esc(p.dateRange.to) : 'مفيش عمود تاريخ') + '</div>'
       + '</div>'
       + '<div class="card-s" style="margin-top:10px">لو النوع غلط، غيّره من هنا قبل الحفظ:</div>'
@@ -1025,11 +1027,11 @@ function uploadCard() {
       + (p.mapped && p.mapped.length
           ? '<div class="card-s" style="margin-top:12px">أول ' + p.mapped.length + ' صفوف زي ما هتتحفظ:</div>'
             + '<div style="margin-top:6px;overflow-x:auto">'
-            + '<div class="up-row up-head" style="grid-template-columns:repeat(' + p.mappedLabels.length + ',minmax(64px,1fr));font-size:11px">'
+            + '<div class="up-row up-head" style="grid-template-columns:minmax(56px,.9fr) minmax(150px,2.4fr) repeat(' + Math.max(0, p.mappedLabels.length - 2) + ',minmax(52px,.8fr));font-size:11px">'
             + p.mappedLabels.map(function (x) { return '<div>' + esc(x) + '</div>'; }).join('') + '</div>'
             + p.mapped.map(function (r) {
-                return '<div class="up-row" style="grid-template-columns:repeat(' + p.mappedLabels.length + ',minmax(64px,1fr));font-size:11.5px">'
-                  + r.map(function (c) { return '<div>' + esc(c) + '</div>'; }).join('') + '</div>';
+                return '<div class="up-row" style="grid-template-columns:minmax(56px,.9fr) minmax(150px,2.4fr) repeat(' + Math.max(0, p.mappedLabels.length - 2) + ',minmax(52px,.8fr));font-size:11.5px;align-items:start">'
+                  + r.map(function (c, ci) { return '<div style="' + (ci === 1 ? 'white-space:normal;word-break:break-word;line-height:1.35' : '') + '">' + esc(c) + '</div>'; }).join('') + '</div>';
               }).join('')
             + '</div>'
           : '<div class="card-s" style="margin-top:12px">أول ' + Math.min(5, (p.sample || []).length) + ' صفوف زي ما هتتقرأ:</div>'
