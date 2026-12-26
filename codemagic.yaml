@@ -28,7 +28,7 @@ workflows:
           set -e
           mkdir -p twa
           cd twa
-          printf '\n\n\n\n\n\n\n\n\n\n\n\n\n\n' | bubblewrap init --manifest "$PWA_URL" --directory .
+          printf '\n\n\n\n\n\n\n\n\n\n\n\n\n\n' | bubblewrap init --manifest "${PWA_URL%/}/manifest.json" --directory .
           ls -la
           test -f gradlew
           cp ../twa-manifest.json ./twa-manifest.json
