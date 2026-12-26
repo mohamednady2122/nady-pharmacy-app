@@ -1,0 +1,47 @@
+workflows:
+  android-twa:
+    name: Nady Pharmacy TWA (debug-signed)
+    instance_type: linux_x2
+    max_build_duration: 60
+    environment:
+      node: 20
+      java: 17
+      vars:
+        PWA_URL: "https://mohamednady2122.github.io/nady-pharmacy-app/"
+        KS_PASS: "nadypharmacy2026"
+        KEY_ALIAS: "nady"
+    scripts:
+      - name: Install Bubblewrap
+        script: |
+          set -e
+          npm install -g @bubblewrap/cli@latest
+          bubblewrap --version
+      - name: Create TWA project from repo manifest
+        script: |
+          set -e
+          mkdir -p twa
+          cp twa-manifest.json twa/twa-manifest.json
+          cd twa
+          bubblewrap init --manifest "$PWA_URL" --directory . || true
+          cp ../twa-manifest.json ./twa-manifest.json
+          ls -la
+      - name: Generate signing keystore
+        script: |
+          set -e
+          cd twa
+          keytool -genkeypair -v -keystore android.keystore -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=Nady Pharmacy, O=Nady Pharmacy, L=Giza, C=EG"
+      - name: Build TWA (apk + aab)
+        script: |
+          set -e
+          cd twa
+          export BUBBLEWRAP_KEYSTORE_PASSWORD="$KS_PASS"
+          export BUBBLEWRAP_KEY_PASSWORD="$KS_PASS"
+          bubblewrap build --skipPwaValidation
+      - name: Print signing fingerprint
+        script: |
+          set -e
+          cd twa
+          keytool -list -v -keystore android.keystore -alias "$KEY_ALIAS" -storepass "$KS_PASS" | grep -i "SHA256:" | head -1
+    artifacts:
+      - twa/*.apk
+      - twa/*.aab
