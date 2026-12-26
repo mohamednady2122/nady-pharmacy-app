@@ -28,7 +28,9 @@ workflows:
           set -e
           mkdir -p twa
           cd twa
-          printf 'n\nn\nn\nn\nn\nn\nn\nn\nn\nn\n' | bubblewrap init --manifest "$PWA_URL" --directory . || true
+          printf '\n\n\n\n\n\n\n\n\n\n\n\n\n\n' | bubblewrap init --manifest "$PWA_URL" --directory .
+          ls -la
+          test -f gradlew
           cp ../twa-manifest.json ./twa-manifest.json
           ls -la
       - name: Generate signing keystore
