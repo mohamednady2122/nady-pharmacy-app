@@ -1029,6 +1029,16 @@ function uploadCard() {
         }).join('')
       + '</div>'
       + (p.note ? '<div class="card-s" style="margin-top:8px;color:#8A5A00">' + esc(p.note) + '</div>' : '')
+      + (p.stock ? (p.stock.ok
+          ? '<div class="card-s" style="margin-top:10px;line-height:1.9">'
+            + '<b>تحليل المخزون:</b> ' + nf(p.stock.items) + ' صنف · كمية ' + nf(p.stock.sumQty)
+            + ' · قيمة بالتكلفة ' + egp(p.stock.sumCost) + ' ج.م · قيمة بالبيع ' + egp(p.stock.sumSale) + ' ج.م'
+            + (p.stock.noName ? '<br>أصناف من غير اسم: ' + nf(p.stock.noName) + ' — محفوظة زي ما هي' : '')
+            + (p.stock.proof ? '<br>تأكيد حسابي: ' + p.stock.proof.sale + '٪ من الصفوف بتحقق إجمالي البيع = السعر × الكمية'
+               + (p.stock.proof.cost !== null && p.stock.proof.cost !== undefined ? '، و' + p.stock.proof.cost + '٪ للتكلفة' : '') : '')
+            + '<br><span style="color:#0A6B4A">' + esc(p.stock.note) + '</span></div>'
+          : '<div class="card-s" style="margin-top:10px;color:var(--bad)">' + esc(p.stock.note || 'مقدرتش أحلل المخزون') + '</div>')
+        : '')
       + '<div class="up-actions"><button class="ok" onclick="confirmUpload()">تمام، احفظ</button>'
       + '<button class="no" onclick="cancelUpload()">مش كده</button></div>';
   } else if (up.stage === 'saved' && up.result) {
