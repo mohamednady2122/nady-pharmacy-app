@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '3.5 — 2026-12-26';
+var APP_VERSION = '3.6 — 2026-12-26';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -803,7 +803,9 @@ function screenBudget() {
   if (!b) b = { ok: true, months: [], miz: [] };
 
   var budAll = (b.months || []).filter(function (x) { return x.qr !== null && x.qr !== undefined; });
-  var key = APP.bMonth || (budAll.length ? budAll[budAll.length - 1].month : null);
+  var withNet = budAll.filter(function (x) { return x.net !== null && x.net !== undefined; });
+  var key = APP.bMonth || (withNet.length ? withNet[withNet.length - 1].month
+            : (budAll.length ? budAll[budAll.length - 1].month : null));
   var mz = mizMonth(key);
   var bm = budMonth(key);
 
