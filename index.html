@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '3.1 — 2026-12-26';
+var APP_VERSION = '3.2 — 2026-12-26';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1015,9 +1015,10 @@ function uploadCard() {
     h += '<div style="font-size:12.5px;line-height:1.9">'
       + '<div><b>الملف:</b> ' + esc(p.name) + '</div>'
       + '<div><b>النوع اللي اتقرأ:</b> ' + esc(p.typeLabel) + '</div>'
-      + '<div><b>' + (p.sales && p.sales.ok ? 'الفواتير والبنود:' : (p.stock && p.stock.ok ? 'الأصناف:' : 'عدد الصفوف:')) + '</b> '
+      + '<div><b>' + ((p.sales && p.sales.ok) || (p.purchases && p.purchases.ok) ? 'الفواتير والبنود:' : (p.stock && p.stock.ok ? 'الأصناف:' : 'عدد الصفوف:')) + '</b> '
       + (p.sales && p.sales.ok ? nf(p.sales.invoices) + ' فاتورة · ' + nf(p.sales.lines) + ' بند'
-         : (p.stock && p.stock.ok ? nf(p.stock.items) + ' صنف' : nf(p.rowCount))) + '</div>'
+         : (p.purchases && p.purchases.ok ? nf(p.purchases.invoices) + ' فاتورة · ' + nf(p.purchases.lines) + ' بند'
+            : (p.stock && p.stock.ok ? nf(p.stock.items) + ' صنف' : nf(p.rowCount)))) + '</div>'
       + '<div><b>الفترة:</b> ' + (p.dateRange && p.dateRange.from ? esc(p.dateRange.from) + ' → ' + esc(p.dateRange.to) : 'مفيش عمود تاريخ') + '</div>'
       + '</div>'
       + '<div class="card-s" style="margin-top:10px">لو النوع غلط، غيّره من هنا قبل الحفظ:</div>'
