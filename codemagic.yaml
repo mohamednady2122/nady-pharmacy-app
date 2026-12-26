@@ -15,14 +15,15 @@ workflows:
         script: |
           set -e
           npm install -g @bubblewrap/cli@latest
-          bubblewrap --version
+          if [ -z "$JAVA_HOME" ]; then export JAVA_HOME=$(/usr/libexec/java_home -v 17); fi
+          echo "JAVA_HOME=$JAVA_HOME"
+          printf 'n\n' | bubblewrap --version
       - name: Create TWA project from repo manifest
         script: |
           set -e
           mkdir -p twa
-          cp twa-manifest.json twa/twa-manifest.json
           cd twa
-          bubblewrap init --manifest "$PWA_URL" --directory . || true
+          printf 'n\nn\nn\nn\nn\nn\nn\nn\nn\nn\n' | bubblewrap init --manifest "$PWA_URL" --directory . || true
           cp ../twa-manifest.json ./twa-manifest.json
           ls -la
       - name: Generate signing keystore
@@ -36,7 +37,7 @@ workflows:
           cd twa
           export BUBBLEWRAP_KEYSTORE_PASSWORD="$KS_PASS"
           export BUBBLEWRAP_KEY_PASSWORD="$KS_PASS"
-          bubblewrap build --skipPwaValidation
+          printf 'n\nn\nn\n' | bubblewrap build --skipPwaValidation
       - name: Print signing fingerprint
         script: |
           set -e
