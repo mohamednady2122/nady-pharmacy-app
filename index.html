@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '4.2 — 2026-12-27';
+var APP_VERSION = '4.3 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -582,7 +582,7 @@ function screenDash() {
     + (top.length ? '<div class="card-s">' + esc(monthName(top[0].month)) + '</div>' : '') + '</div>'
     + (top.length ? top.map(function (it, i) {
       return '<div class="row"><div class="rank">' + (i + 1) + '</div><div class="row-main"><div class="row-t">' + esc(it.name) + '</div>'
-        + '<div class="row-s">' + (it.unit ? nf(it.qty) + ' ' + esc(it.unit) + ' مباعة' : nf(it.qty) + ' مباعة') + '</div></div>'
+        + '<div class="row-s">' + esc(qtyLabel(it)) + ' مباعة</div></div>'
         + '<div class="row-v"><b>' + egp(it.sales) + '</b><span>ج.م</span></div></div>';
     }).join('') : emptyInline('لا توجد حركة أصناف بعد', 'يظهر هذا بعد أول تحليل لحركة الأصناف.'))
     + (top.length ? '<button class="mchip" style="width:100%;margin-top:10px" onclick="gotoItems(\'' + top[0].month + '\')">شوف كل الأصناف</button>' : '')
@@ -660,6 +660,26 @@ function gotoItems(m) {
   APP.q = '';
   APP.screen = 'items';
   render();
+}
+
+function qtyLabel(it) {
+  var parts = (it && it.box && it.box.parts) || [];
+  if (!parts.length) return nf(it && it.qty);
+  var known = [], missing = [];
+  parts.forEach(function (p) {
+    if (p.boxes === null || p.boxes === undefined) missing.push(nf(p.qty) + ' ' + p.unit);
+    else if (p.unit === 'علبة') known.push(nf(p.qty) + ' علبة');
+    else known.push(nf(p.qty) + ' ' + p.unit + ' = ' + nf(p.boxes) + ' علبة');
+  });
+  return known.concat(missing).join(' · ');
+}
+
+function boxLabel(it) {
+  if (!it || !it.box) return '';
+  if (it.box.boxes === null || it.box.boxes === undefined) {
+    return qtyLabel(it) + ' — التحويل ناقص';
+  }
+  return nf(it.box.boxes) + ' علبة';
 }
 
 function itemsSorted(pack, sort) {
@@ -748,7 +768,7 @@ function itemsListHtml(rows) {
     return '<div class="row"' + (it.code ? ' style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')"' : '') + '>'
       + '<div class="row-main"><div class="row-t">' + esc(it.name) + '</div>'
       + '<div class="row-s">' + (it.code ? esc(it.code) + ' · ' : '')
-      + (it.unit ? nf(it.qty) + ' ' + esc(it.unit) : nf(it.qty)) + ' · ' + nf(it.occ) + ' مرة بيع</div></div>'
+      + esc(qtyLabel(it)) + ' · ' + nf(it.occ) + ' مرة بيع</div></div>'
       + '<div class="row-v"><b>' + egp(it.sales) + '</b><span>ج.م</span></div></div>';
   }).join('');
 }
@@ -783,7 +803,7 @@ function itemsSearch() {
           return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')">'
             + '<div class="row-main"><div class="row-t">' + esc(it.name) + '</div>'
             + '<div class="row-s">' + (it.code ? esc(it.code) + ' · ' : '')
-            + (it.unit ? nf(it.qty) + ' ' + esc(it.unit) : nf(it.qty)) + ' · ' + nf(it.occ) + ' مرة بيع</div></div>'
+            + esc(qtyLabel(it)) + ' · ' + nf(it.occ) + ' مرة بيع</div></div>'
             + '<div class="row-v"><b>‹</b></div></div>';
         }).join('');
   });
@@ -924,9 +944,12 @@ function screenBudget() {
   if (bm) {
     h += '<div class="card"><div class="card-h"><div class="card-t">إزاي طلع صافي الربح</div><div class="card-s">' + esc(bm.label) + '</div></div>'
       + blRow('ق ر (من تبويب الميزانيه)', bm.qr, '')
-      + blRow('مصاريف التشغيل (من تبويب المصروفات)', bm.opex, 'minus')
+      + blRow('مصاريف التشغيل (من تبويب المصروفات)', bm.opex, '')
       + blRow('صافي الربح', bm.net, 'net')
       + (bm.net === null && bm.netWhy ? '<div class="card-s" style="margin-top:8px;line-height:1.85">' + esc(bm.netWhy) + ' — سايبينه فاضي بدل ما نخمّن رقم.</div>' : '')
+      + blRow('صافي الربح التقديري من المبيعات', bm.computedNet === undefined ? null : bm.computedNet, '')
+      + '<div class="card-s" style="margin:-4px 0 6px;line-height:1.8">تقدير: مبيعات − (الكمية × آخر تكلفة شراء للصنف) − مصاريف التشغيل. مش زي «ق ر» اللي بيحسب حركة المخزون، فالاتنين بيتعرضوا جنب بعض ومش بيتجمعوا. '
+      + esc(bm.computedWhy || '') + '</div>'
       + (bm.net !== null && bm.opex === null ? '<div class="card-s" style="margin-top:8px;line-height:1.85">مصاريف الشهر مش مقروءة، فصافي الربح محسوب على ق ر بس.</div>' : '')
       + '</div>';
   }
@@ -1394,7 +1417,8 @@ function rateItemHtml(d) {
     + '<div class="card-h"><div class="card-t">' + esc(d.name || d.code) + '</div><div class="card-s">كود ' + esc(d.code)
       + (d.company ? ' · ' + esc(d.company) : '') + (d.unit ? ' · الوحدة ' + esc(d.unit) : '') + '</div></div>'
     + '<div class="grid2">'
-    + '<div class="kpi"><div class="kpi-label">إجمالي الكمية</div><div class="kpi-value">' + nf(d.totalQty) + (d.unit ? '<small>' + esc(d.unit) + '</small>' : '') + '</div></div>'
+    + '<div class="kpi"><div class="kpi-label">إجمالي الكمية</div><div class="kpi-value">' + esc(boxLabel(d))
+      + '</div><div class="kpi-sub">' + esc(qtyLabel(d)) + '</div></div>'
     + '<div class="kpi"><div class="kpi-label">مرات البيع</div><div class="kpi-value">' + nf(d.occurrences) + '</div></div>'
     + '<div class="kpi"><div class="kpi-label">متوسط الشهر</div><div class="kpi-value">' + nf(d.avgPerMonth) + '</div></div>'
     + '<div class="kpi"><div class="kpi-label">متوسط المرة</div><div class="kpi-value">' + nf(d.avgPerOccurrence) + '</div></div>'
@@ -1414,11 +1438,11 @@ function rateItemHtml(d) {
 
   if (d.months && d.months.length) {
     h += '<div class="card"><div class="card-h"><div class="card-t">شهر بشهر</div><div class="card-s">' + d.months.length + ' شهر</div></div>'
-      + '<div class="up-row up-head" style="grid-template-columns:1.4fr .8fr .8fr 1fr"><div>الشهر</div><div>كمية' + (d.unit ? ' (' + esc(d.unit) + ')' : '') + '</div><div>مرات</div><div>قيمة</div></div>'
+      + '<div class="up-row up-head" style="grid-template-columns:1.4fr 1.4fr .8fr 1fr"><div>الشهر</div><div>الكمية</div><div>مرات</div><div>قيمة</div></div>'
       + d.months.map(function (m) {
           var zero = m.qty === 0;
-          return '<div class="up-row" style="grid-template-columns:1.4fr .8fr .8fr 1fr;' + (zero ? 'opacity:.45' : '') + '">'
-            + '<div>' + esc(m.label) + '</div><div>' + nf(m.qty) + '</div><div>' + nf(m.occ) + '</div><div>' + egp(m.value) + '</div></div>';
+          return '<div class="up-row" style="grid-template-columns:1.4fr 1.4fr .8fr 1fr;' + (zero ? 'opacity:.45' : '') + '">'
+            + '<div>' + esc(m.label) + '</div><div>' + esc(qtyLabel(m)) + '</div><div>' + nf(m.occ) + '</div><div>' + egp(m.value) + '</div></div>';
         }).join('') + '</div>';
   }
   return h;
