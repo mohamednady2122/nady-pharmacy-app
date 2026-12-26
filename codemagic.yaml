@@ -19,7 +19,10 @@ workflows:
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
           echo "JAVA_HOME=$JAVA_HOME"
           echo "SDK=$SDK"
-          printf 'n\n%s\n%s\n' "$JAVA_HOME" "$SDK" | bubblewrap --version
+          mkdir -p "$HOME/.bubblewrap"
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$SDK" > "$HOME/.bubblewrap/config.json"
+          cat "$HOME/.bubblewrap/config.json"
+          bubblewrap --version
       - name: Create TWA project from repo manifest
         script: |
           set -e
