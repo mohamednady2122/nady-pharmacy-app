@@ -655,10 +655,10 @@ function screenBudget() {
   h += notes;
 
   if (b.cross && (b.cross.expenses !== null || b.cross.sales !== null)) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">مطابقة مع تبويب الميزانيه</div><div class="card-s">للمراجعة فقط</div></div>'
+    h += '<div class="card"><div class="card-h"><div class="card-t">أرقام تبويب الميزانيه — استرشادي</div><div class="card-s">للمقارنة فقط، مش أساس الحساب</div></div>'
       + (b.cross.sales !== null ? blRow('المبيعات في الميزانيه', b.cross.sales, '') : '')
       + (b.cross.expenses !== null ? blRow('المصاريف في الميزانيه', b.cross.expenses, '') : '')
-      + '<div class="card-s" style="margin-top:8px">الأرقام دي من تبويب الميزانيه عنده، بتتحط هنا للمقارنة بس ومش بتدخل في الحساب.</div></div>';
+      + '<div class="card-s" style="margin-top:8px">الأرقام دي استرشادية من تبويب الميزانيه عنده، بتتحط للمقارنة بس ومش بتدخل في الحساب. الحساب الحقيقي هيتبني على تصدير المبيعات بالأصناف.</div></div>';
   }
 
   if (b.receivables || b.payables) {
@@ -678,7 +678,7 @@ function screenBudget() {
       + '<div class="card-s" style="margin-top:-6px">' + esc(paySub) + '</div></div>';
   }
   if (b.stock) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">المخزون</div><div class="card-s">تبويب الميزانيه</div></div>'
+    h += '<div class="card"><div class="card-h"><div class="card-t">المخزون</div><div class="card-s">تبويب الميزانيه — استرشادي</div></div>'
       + blRow('قيمة المخزون (آخر المده)', b.stock.costValue, 'strong')
       + blRow('فرق المخزون', b.stock.diff, '')
       + '<div class="card-s" style="margin-top:8px">قيمة المخزون بسعر البيع تحتاج تصدير المخزون من e-Stock، ولسه مش موجود.</div></div>';
