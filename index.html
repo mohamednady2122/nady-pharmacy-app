@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '3.3 — 2026-12-26';
+var APP_VERSION = '3.5 — 2026-12-26';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -411,7 +411,7 @@ function hero(loading) {
   var val = loading
     ? '<div class="skel" style="height:40px;width:55%;margin-top:6px;background:rgba(255,255,255,.25)"></div>'
     : (hasSales
-      ? '<div class="hero-value">' + egp(s.sales) + '<small>ج.م</small></div>'
+      ? '<div class="hero-value">' + egp2(s.sales) + '<small>ج.م</small></div>'
       : '<div class="hero-value" style="font-size:21px;letter-spacing:0;opacity:.92;padding:8px 0">لا توجد مبيعات مسجّلة بعد</div>');
   return '<div class="hero"><div class="hero-top">'
     + '<div class="brand"><div class="logo-pill"><img src="' + LOGO_MARK + '" alt=""></div>'
@@ -562,10 +562,12 @@ function screenDash() {
   }
 
   h += '<div class="grid2">'
-    + kpi('الربح الصافي', egp(s.netProfit), 'ج.م', 'الشهر الحالي', I.trend, 'teal')
-    + kpi('قيمة المخزون', egp(s.stockValue), 'ج.م', 'بسعر التكلفة', I.box, '')
-    + kpi('رصيد الخزنة', egp(s.cashBalance), 'ج.م', 'آخر حركة', I.coins, 'teal')
-    + kpi('أصناف متحركة', nf(c.items || 0), 'صنف', (d.monthly && d.monthly.length ? d.monthly.length + ' شهر في التحليل' : 'لا يوجد تحليل بعد'), I.items, '')
+    + kpi('الربح الصافي', egp2(s.netProfit), 'ج.م',
+        s.netProfitMonthLabel ? ('صافي ' + s.netProfitMonthLabel + ' · ق ر − مصروفات التشغيل') : (s.netWhy || 'مش متاح لسه'),
+        I.trend, 'teal')
+    + kpi('قيمة المخزون', egp2(s.stockValue), 'ج.م', 'بسعر التكلفة', I.box, '')
+    + kpi('رصيد الخزنة', egp2(s.cashBalance), 'ج.م', 'آخر حركة', I.coins, 'teal')
+    + kpi('أصناف متحركة', nf(d.movingItems || c.items || 0), 'صنف', (d.monthly && d.monthly.length ? 'من ' + nf(c.importedItems || d.movingItems || 0) + ' صنف مستورد · ' + d.monthly.length + ' شهر' : 'لا يوجد تحليل بعد'), I.items, '')
     + '</div>';
 
   var last6 = (d.monthly || []).slice(-6);
@@ -762,6 +764,14 @@ function mizMonth(key) {
   return hit || list[list.length - 1];
 }
 
+function budMonth(key) {
+  var b = (APP.data && APP.data.budget) || {};
+  var list = (b.months || []).filter(function (x) { return x.qr !== null && x.qr !== undefined; });
+  if (!list.length) return null;
+  var hit = list.filter(function (x) { return x.month === key; })[0];
+  return hit || list[list.length - 1];
+}
+
 function figBox(label, sub, val, formula) {
   return '<div>'
     + '<div style="font-size:11.5px;opacity:.82;font-weight:700">' + esc(label) + '</div>'
@@ -792,39 +802,47 @@ function screenBudget() {
   if (APP.demo && (!b || !b.months || !b.months.length)) b = demoBudget();
   if (!b) b = { ok: true, months: [], miz: [] };
 
-  var mizAll = (b.miz || []).filter(function (x) { return x.qr !== null && x.qr !== undefined && x.complete; });
-  var key = APP.bMonth || (mizAll.length ? mizAll[mizAll.length - 1].month : null);
+  var budAll = (b.months || []).filter(function (x) { return x.qr !== null && x.qr !== undefined; });
+  var key = APP.bMonth || (budAll.length ? budAll[budAll.length - 1].month : null);
   var mz = mizMonth(key);
+  var bm = budMonth(key);
 
   var h = '<div class="card" style="margin-top:0;background:linear-gradient(150deg,#00306F,#004A93);border:0;color:#fff">'
     + '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">'
-    + '<div class="card-t" style="color:#fff">' + (mz ? esc(mz.label) : 'الشهر') + '</div>'
-    + '<div style="font-size:10.5px;opacity:.7">' + (mz ? 'أرقام من شيت الميزانيه' : '') + '</div></div>'
+    + '<div class="card-t" style="color:#fff">' + (bm ? esc(bm.label) : (mz ? esc(mz.label) : 'الشهر')) + '</div>'
+    + '<div style="font-size:10.5px;opacity:.7">' + (bm ? 'ق ر من شيت الميزانيه · المصاريف من تبويب المصروفات' : '') + '</div></div>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">'
-    + figBox('صافي الربح', 'كسبت ولا خسرت', mz ? mz.profitNet : null, 'ق ر − مصاريف التشغيل')
+    + figBox('صافي الربح', (bm && bm.net === null && bm.netWhy) ? bm.netWhy : 'كسبت ولا خسرت', bm ? bm.net : null, 'ق ر − مصاريف التشغيل')
     + figBox('صافي الكاش', 'الفلوس فين', mz ? mz.cashNet : null, 'الربح + تغير المخزون والعملاء − اللي سددته للموردين')
     + '</div>'
     + '<div style="margin-top:13px;font-size:11px;opacity:.8;line-height:1.75">الرقمين مختلفين بطبيعتهم: الأول بيقول كسبت ولا خسرت، والتاني بيقول الفلوس راحت فين. مش بنجمعهم في رقم واحد.</div>'
     + '</div>';
 
-  if (!mz) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">الحساب مستني تصدير e-Stock</div></div>'
-      + '<div class="card-s" style="line-height:1.9">صافي الربح = ق ر − مصاريف التشغيل، و«ق ر» بيطلع من برنامج e-Stock نفسه (المبيعات مقابل تكلفتها بعد خصومات الأصناف). أول ما يوصل التصدير الشهري بالأصناف الرقمين يظهروا هنا لوحدهم.</div></div>';
+  if (!bm && !mz) {
+    h += '<div class="card"><div class="card-h"><div class="card-t">مفيش أرقام شهر لسه</div></div>'
+      + '<div class="card-s" style="line-height:1.9">صافي الربح = ق ر − مصاريف التشغيل. «ق ر» بييجي من صف «ق ر» في جدول شهور تبويب الميزانيه بتاعك، والمصاريف من صف إجمالي الشهر في تبويب مصروفات التشغيل.</div></div>';
   }
 
-  if (mizAll.length > 1) {
-    h += '<div class="mchips">' + mizAll.slice().reverse().map(function (x) {
-      return '<button class="mchip' + (x.month === mz.month ? ' on' : '') + '" onclick="pickBMonth(\'' + x.month + '\')">' + esc(shortMonth(x.month)) + '</button>';
+  if (budAll.length > 1) {
+    h += '<div class="mchips">' + budAll.slice().reverse().map(function (x) {
+      return '<button class="mchip' + (x.month === key ? ' on' : '') + '" onclick="pickBMonth(\'' + x.month + '\')">' + esc(shortMonth(x.month)) + '</button>';
     }).join('') + '</div>';
+  }
+
+  if (bm) {
+    h += '<div class="card"><div class="card-h"><div class="card-t">إزاي طلع صافي الربح</div><div class="card-s">' + esc(bm.label) + '</div></div>'
+      + blRow('ق ر (من تبويب الميزانيه)', bm.qr, '')
+      + blRow('مصاريف التشغيل (من تبويب المصروفات)', bm.opex, 'minus')
+      + blRow('صافي الربح', bm.net, 'net')
+      + (bm.net === null && bm.netWhy ? '<div class="card-s" style="margin-top:8px;line-height:1.85">' + esc(bm.netWhy) + ' — سايبينه فاضي بدل ما نخمّن رقم.</div>' : '')
+      + (bm.net !== null && bm.opex === null ? '<div class="card-s" style="margin-top:8px;line-height:1.85">مصاريف الشهر مش مقروءة، فصافي الربح محسوب على ق ر بس.</div>' : '')
+      + '</div>';
   }
 
   if (mz) {
     var stockMove = -mz.stockDiff;
     var custMove = -mz.custDiff;
-    h += '<div class="card"><div class="card-h"><div class="card-t">إزاي طلع الرقمين</div><div class="card-s">' + esc(mz.label) + '</div></div>'
-      + blRow('ق ر (من e-Stock)', mz.qr, '')
-      + blRow('مصاريف التشغيل', mz.sheetOpex, 'minus')
-      + blRow('صافي الربح', mz.profitNet, 'net')
+    h += '<div class="card"><div class="card-h"><div class="card-t">إزاي طلع صافي الكاش</div><div class="card-s">' + esc(mz.label) + '</div></div>'
       + '<div class="card-s" style="margin:10px 0 2px">وبعدين حركة الكاش — كل بند هنا تغيير بين أول وآخر الشهر، مش رصيد:</div>'
       + cashLine('تغيير المخزون', 'المخزون ' + (mz.stockDiff <= 0 ? 'نزل' : 'زاد') + ' ' + egp(Math.abs(mz.stockDiff)) + (mz.stockDiff <= 0 ? ' — بضاعة اتحولت لكاش' : ' — كاش اتحول لبضاعة'), stockMove)
       + cashLine('تغيير العملاء', 'العملاء ' + (mz.custDiff <= 0 ? 'نزلوا' : 'زادوا') + ' ' + egp(Math.abs(mz.custDiff)) + (mz.custDiff <= 0 ? ' — فلوس اتحصّلت' : ' — مبيعات لسه ما اتحصّلتش'), custMove)
@@ -956,7 +974,9 @@ function screenReports() {
     h += '<div class="card"><div class="card-h"><div class="card-t">ملخص شهري</div><div class="card-s">آخر ' + d.monthly.length + ' شهور</div></div>'
       + d.monthly.slice().reverse().map(function (m) {
         return '<div class="row"><div class="row-main"><div class="row-t">' + esc(monthName(m.month)) + '</div>'
-          + '<div class="row-s">صافي الربح ' + egp(m.netProfit) + ' · هامش ' + (m.marginPct === null ? '—' : nf(m.marginPct, 1) + '%') + '</div></div>'
+          + '<div class="row-s">' + (m.netProfit === null || m.netProfit === undefined
+              ? (m.netWhy ? 'صافي الربح مش متاح — ' + esc(m.netWhy) : 'صافي الربح مش متاح')
+              : 'صافي الربح ' + egp(m.netProfit) + ' · ق ر ' + egp(m.qr) + ' − مصاريف ' + egp(m.expenses)) + '</div></div>'
           + '<div class="row-v"><b>' + egp(m.sales) + '</b><span>مبيعات</span></div></div>';
       }).join('') + '</div>';
   }
