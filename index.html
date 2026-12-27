@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '4.4 — 2026-12-27';
+var APP_VERSION = '4.5 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -907,165 +907,221 @@ function cashLine(label, sub, amount, kind) {
     + (pos ? '+' : '−') + egp(Math.abs(amount)) + ' <small>ج.م</small></div></div>';
 }
 
+/* ---------- الميزانيه: من الربح للكاش ---------- */
+function pickBMonth(m) { APP.bMonth = m; render(); }
+
+function bRow(label, val, sub, tone) {
+  var shown = (val === null || val === undefined)
+    ? '<span class="pill" style="background:var(--warn-bg);color:var(--warn);font-size:10px">غير مكتمل</span>'
+    : egp(val) + ' <small>ج.م</small>';
+  var color = tone === 'ok' ? 'var(--ok)' : (tone === 'bad' ? 'var(--bad)' : 'var(--ink)');
+  return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line)">'
+    + '<div><div style="font-size:13px;font-weight:700">' + esc(label) + '</div>'
+    + (sub ? '<div style="font-size:11px;color:var(--muted);margin-top:2px;line-height:1.7">' + esc(sub) + '</div>' : '')
+    + '</div><div style="font-weight:800;white-space:nowrap;color:' + color + '">' + shown + '</div></div>';
+}
+
+function bMissing(m) {
+  if (!m || !m.missing || !m.missing.length) return '';
+  return '<div class="card-s" style="margin-top:8px;line-height:1.8;color:var(--warn)">ناقص: ' + esc(m.missing.join(' · ')) + '</div>';
+}
+
+function bSplitLine(label, val, sub) {
+  return '<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)">'
+    + '<div><div style="font-size:13px">' + esc(label) + '</div>'
+    + (sub ? '<div style="font-size:11px;color:var(--muted);margin-top:2px">' + esc(sub) + '</div>' : '') + '</div>'
+    + '<div style="font-weight:700;white-space:nowrap">' + (val === null || val === undefined ? '—' : egp(val) + ' <small>ج.م</small>') + '</div></div>';
+}
+
+function chartTwo(rows) {
+  var pts = rows.filter(function (r) { return r.sales !== null || r.net !== null; });
+  if (pts.length < 2) return '';
+  var W = 330, H = 170, pl = 8, pr = 8, pt = 16, pb = 26;
+  var max = 1;
+  pts.forEach(function (r) { max = Math.max(max, r.sales || 0, Math.abs(r.net || 0)); });
+  var n = pts.length;
+  var stepX = (W - pl - pr) / (n - 1);
+  function line(key) {
+    var d = '', started = false;
+    pts.forEach(function (r, i) {
+      var v = r[key];
+      if (v === null || v === undefined) { started = false; return; }
+      var x = pl + i * stepX;
+      var y = pt + (H - pt - pb) * (1 - v / max);
+      d += (started ? ' L' : ' M') + x.toFixed(1) + ' ' + y.toFixed(1);
+      started = true;
+    });
+    return d;
+  }
+  var dots = pts.map(function (r, i) {
+    var x = pl + i * stepX;
+    var ys = pt + (H - pt - pb) * (1 - (r.sales || 0) / max);
+    var yn = (r.net === null || r.net === undefined) ? null : pt + (H - pt - pb) * (1 - r.net / max);
+    return '<circle cx="' + x.toFixed(1) + '" cy="' + ys.toFixed(1) + '" r="2.4" fill="#00938F"/>'
+      + (yn === null ? '' : '<circle cx="' + x.toFixed(1) + '" cy="' + yn.toFixed(1) + '" r="2.4" fill="#004A93"/>');
+  }).join('');
+  var labels = pts.map(function (r, i) {
+    if (n > 7 && i % 2) return '';
+    return '<text x="' + (pl + i * stepX).toFixed(1) + '" y="' + (H - 8) + '" font-size="8" fill="#7A8797" text-anchor="middle">' + esc(shortMonth(r.month)) + '</text>';
+  }).join('');
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto">'
+    + '<path d="' + line('sales') + '" fill="none" stroke="#00938F" stroke-width="2.2"/>'
+    + '<path d="' + line('net') + '" fill="none" stroke="#004A93" stroke-width="2.2" stroke-dasharray="5 3"/>'
+    + dots + labels + '</svg>'
+    + '<div class="card-s" style="display:flex;gap:14px;margin-top:4px"><span><b style="color:#00938F">—</b> المبيعات</span><span><b style="color:#004A93">--</b> صافي الربح</span></div>';
+}
+
+function budgetReads(rows) {
+  var withNet = rows.filter(function (r) { return r.net !== null && r.net !== undefined; });
+  if (!withNet.length) return ['مفيش شهر مكتمل لسه — أول ما تدخل «ق ر» الشهور هتتقارن مع بعضها.'];
+  var sorted = withNet.slice().sort(function (a, b) { return b.net - a.net; });
+  var best = sorted[0], worst = sorted[sorted.length - 1];
+  var lines = ['أحسن شهر ' + best.label + ' بصافي ربح ' + egp(best.net) + ' ج.م، وأضعف شهر ' + worst.label + ' بـ ' + egp(worst.net) + ' ج.م.'];
+  var last = rows[rows.length - 1], prev = rows.length > 1 ? rows[rows.length - 2] : null;
+  if (prev && last.net !== null && prev.net !== null && last.sales !== null && prev.sales !== null) {
+    var dS = last.sales - prev.sales, dN = last.net - prev.net;
+    if (dS > 0 && dN < 0) {
+      var dOpex = (last.opex || 0) - (prev.opex || 0);
+      lines.push('آخر شهر: المبيعات زادت ' + egp(dS) + ' والربح قل ' + egp(Math.abs(dN)) + ' — ' +
+        (dOpex > 0 ? 'المصاريف زادت ' + egp(dOpex) + ' فأكلت المكسب.' : 'المصاريف مش هي السبب، يعني هامش «ق ر» نفسه قل.'));
+    } else if (dS > 0 && dN > 0) {
+      lines.push('آخر شهر: المبيعات زادت ' + egp(dS) + ' والربح زاد ' + egp(dN) + ' — النمو وصل للربح.');
+    } else if (dS < 0 && dN > 0) {
+      lines.push('آخر شهر: المبيعات قلت ' + egp(Math.abs(dS)) + ' والربح زاد ' + egp(dN) + ' — الهامش أو المصاريف اتحسّنوا.');
+    }
+  }
+  var missingMonths = rows.filter(function (r) { return r.qr === null || r.qr === undefined; }).length;
+  if (missingMonths) lines.push(missingMonths + ' شهر من غير «ق ر» — مش محسوبين في المقارنة ولا في الرسم.');
+  return lines;
+}
+
 function screenBudget() {
   var d = APP.data || {};
-  var b = d.budget || null;
-  if (APP.demo && (!b || !b.months || !b.months.length)) b = demoBudget();
-  if (!b) b = { ok: true, months: [], miz: [] };
+  var rows = d.budget2 || [];
+  if (!rows.length) return emptyCard('الميزانيه مش جاهزة', 'محتاجة استيراد المبيعات وتبويب المصروفات.');
 
-  var budAll = (b.months || []).filter(function (x) { return x.qr !== null && x.qr !== undefined; });
-  var withNet = budAll.filter(function (x) { return x.net !== null && x.net !== undefined; });
-  var key = APP.bMonth || (withNet.length ? withNet[withNet.length - 1].month
-            : (budAll.length ? budAll[budAll.length - 1].month : null));
-  var mz = mizMonth(key);
-  var bm = budMonth(key);
+  var months = rows.map(function (r) { return r.month; });
+  if (!APP.bMonth || months.indexOf(APP.bMonth) < 0) APP.bMonth = months[months.length - 1];
+  var m = rows.filter(function (r) { return r.month === APP.bMonth; })[0] || rows[rows.length - 1];
 
   var h = '<div class="card" style="margin-top:0;background:linear-gradient(150deg,#00306F,#004A93);border:0;color:#fff">'
     + '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">'
-    + '<div class="card-t" style="color:#fff">' + (bm ? esc(bm.label) : (mz ? esc(mz.label) : 'الشهر')) + '</div>'
-    + '<div style="font-size:10.5px;opacity:.7">' + (bm ? 'ق ر من شيت الميزانيه · المصاريف من تبويب المصروفات' : '') + '</div></div>'
+    + '<div class="card-t" style="color:#fff">' + esc(m.label) + '</div>'
+    + '<div style="font-size:10.5px;opacity:.75">' + (m.complete ? 'مكتمل' : 'غير مكتمل') + '</div></div>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">'
-    + figBox('صافي الربح', (bm && bm.net === null && bm.netWhy) ? bm.netWhy : 'كسبت ولا خسرت', bm ? bm.net : null, 'ق ر − مصاريف التشغيل')
-    + figBox('صافي الكاش', 'الفلوس فين', mz ? mz.cashNet : null, 'الربح + تغير المخزون والعملاء − اللي سددته للموردين')
+    + figBox('صافي الربح', 'كسبت ولا خسرت', m.net, 'ق ر − مصروفات التشغيل')
+    + figBox('التغير في الكاش', 'الفلوس زادت ولا قلت', m.cashChange, 'الربح − زيادة العملاء − زيادة المخزون + حركة فرست − السحب')
     + '</div>'
-    + '<div style="margin-top:13px;font-size:11px;opacity:.8;line-height:1.75">الرقمين مختلفين بطبيعتهم: الأول بيقول كسبت ولا خسرت، والتاني بيقول الفلوس راحت فين. مش بنجمعهم في رقم واحد.</div>'
+    + '<div style="margin-top:12px;font-size:11px;opacity:.8;line-height:1.8">رقمين مختلفين بطبيعتهم: الأول كسبت ولا خسرت، والتاني الفلوس راحت فين. مش بنجمعهم في رقم واحد. السحب مش مصروف وبيقلل الكاش بس.</div>'
     + '</div>';
 
-  if (!bm && !mz) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">مفيش أرقام شهر لسه</div></div>'
-      + '<div class="card-s" style="line-height:1.9">صافي الربح = ق ر − مصاريف التشغيل. «ق ر» بييجي من صف «ق ر» في جدول شهور تبويب الميزانيه بتاعك، والمصاريف من صف إجمالي الشهر في تبويب مصروفات التشغيل.</div></div>';
-  }
+  h += '<div class="months">' + months.slice().reverse().map(function (k) {
+    return '<button class="mchip' + (k === m.month ? ' on' : '') + '" onclick="pickBMonth(\'' + k + '\')">' + esc(shortMonth(k)) + '</button>';
+  }).join('') + '</div>';
 
-  if (budAll.length > 1) {
-    h += '<div class="mchips">' + budAll.slice().reverse().map(function (x) {
-      return '<button class="mchip' + (x.month === key ? ' on' : '') + '" onclick="pickBMonth(\'' + x.month + '\')">' + esc(shortMonth(x.month)) + '</button>';
-    }).join('') + '</div>';
-  }
+  // 1. المبيعات
+  h += '<div class="card"><div class="card-h"><div class="card-t">١. المبيعات</div><div class="card-s">' + esc(m.label) + '</div></div>'
+    + bSplitLine('نقدي بدون اسم', m.anon, 'مبيعات كاش لعملاء مش مسجلين')
+    + bSplitLine('عملاء بالاسم', m.named, 'منهم آجل ' + egp(m.creditNamed || 0) + ' ج.م')
+    + bSplitLine('على أسمائك', m.self, 'مشترياتك وسحبك الشخصي — مش عملاء ومش مستحقات')
+    + '<div style="display:flex;justify-content:space-between;padding:10px 0;border-top:2px solid var(--line);margin-top:4px">'
+    + '<div style="font-size:13px;font-weight:800">إجمالي المبيعات</div><div style="font-weight:800">' + (m.sales === null ? '—' : egp(m.sales) + ' <small>ج.م</small>') + '</div></div>'
+    + '</div>';
 
-  if (bm) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">إزاي طلع صافي الربح</div><div class="card-s">' + esc(bm.label) + '</div></div>'
-      + blRow('ق ر (من تبويب الميزانيه)', bm.qr, '')
-      + blRow('مصاريف التشغيل (من تبويب المصروفات)', bm.opex, '')
-      + blRow('صافي الربح', bm.net, 'net')
-      + (bm.net === null && bm.netWhy ? '<div class="card-s" style="margin-top:8px;line-height:1.85">' + esc(bm.netWhy) + ' — سايبينه فاضي بدل ما نخمّن رقم.</div>' : '')
-      + blRow('صافي الربح التقديري من المبيعات', bm.computedNet === undefined ? null : bm.computedNet, '')
-      + '<div class="card-s" style="margin:-4px 0 6px;line-height:1.8">تقدير: مبيعات − (الكمية × آخر تكلفة شراء للصنف) − مصاريف التشغيل. مش زي «ق ر» اللي بيحسب حركة المخزون، فالاتنين بيتعرضوا جنب بعض ومش بيتجمعوا. '
-      + esc(bm.computedWhy || '') + '</div>'
-      + (bm.net !== null && bm.opex === null ? '<div class="card-s" style="margin-top:8px;line-height:1.85">مصاريف الشهر مش مقروءة، فصافي الربح محسوب على ق ر بس.</div>' : '')
-      + '</div>';
-  }
+  // 2. الربح
+  h += '<div class="card"><div class="card-h"><div class="card-t">٢. من ق ر لصافي الربح</div></div>'
+    + bRow('ق ر', m.qr, 'بيدخله هو من برنامج e-Stock — مش بنستنتجه')
+    + bRow('مصاريف التشغيل', m.opex, 'من تبويب مصروفات التشغيل — المرتبات جواها')
+    + bRow('صافي الربح', m.net, m.marginPct === null ? '' : 'هامش ' + nf(m.marginPct, 1) + '% من المبيعات')
+    + bMissing(m)
+    + '</div>';
 
-  if (mz) {
-    var stockMove = -mz.stockDiff;
-    var custMove = -mz.custDiff;
-    h += '<div class="card"><div class="card-h"><div class="card-t">إزاي طلع صافي الكاش</div><div class="card-s">' + esc(mz.label) + '</div></div>'
-      + '<div class="card-s" style="margin:10px 0 2px">وبعدين حركة الكاش — كل بند هنا تغيير بين أول وآخر الشهر، مش رصيد:</div>'
-      + cashLine('تغيير المخزون', 'المخزون ' + (mz.stockDiff <= 0 ? 'نزل' : 'زاد') + ' ' + egp(Math.abs(mz.stockDiff)) + (mz.stockDiff <= 0 ? ' — بضاعة اتحولت لكاش' : ' — كاش اتحول لبضاعة'), stockMove)
-      + cashLine('تغيير العملاء', 'العملاء ' + (mz.custDiff <= 0 ? 'نزلوا' : 'زادوا') + ' ' + egp(Math.abs(mz.custDiff)) + (mz.custDiff <= 0 ? ' — فلوس اتحصّلت' : ' — مبيعات لسه ما اتحصّلتش'), custMove)
-      + cashLine('اللي سددته للموردين', 'من ' + egp(mz.suppOpen) + ' لـ ' + egp(mz.suppClose) + ' — المسدد ' + egp(mz.suppPaid), -mz.suppPaid)
-      + cashLine('صافي الكاش', 'اللي فضل في إيدك من الشهر', mz.cashNet, 'total')
-      + '</div>';
+  // 3. جسر الكاش
+  h += '<div class="card"><div class="card-h"><div class="card-t">٣. من الربح للكاش</div><div class="card-s">كل بند بتغييره</div></div>'
+    + bRow('صافي الربح', m.net, 'اللي كسبته في الشهر')
+    + bRow('− زيادة العملاء', m.recvIncrease, 'مبيعات آجلة لسه ما اتحصّلتش — رصيد العملاء ' + (m.recvBalance === null ? '—' : egp(m.recvBalance)))
+    + bRow('− زيادة المخزون', m.stockIncrease, 'المشتريات − (المبيعات − ق ر) — بضاعة اتحولت لكاش أو العكس')
+    + bRow('+ حركة فرست', m.suppIncrease, 'اللي عليك لفرست زاد ولا قل — مستني كشف فرست')
+    + bRow('− السحب', m.drawings, 'اللي سحبته لنفسك — مش مصروف')
+    + bRow('= التغير في الكاش', m.cashChange, 'مجموع البنود اللي فوق')
+    + '</div>';
 
-    if (mz.hisNet !== undefined && mz.hisNet !== null) {
-      var gap = mz.cashNet - mz.hisNet;
-      var suppGap = mz.suppClose - mz.suppPaid;
-      h += '<div class="card"><div class="card-h"><div class="card-t">مقارنة برقمه هو في الشيت</div><div class="card-s">' + esc(mz.label) + '</div></div>'
-        + blRow('الصافي في شيت الميزانيه', mz.hisNet, '')
-        + blRow('صافي الكاش عندنا', mz.cashNet, 'strong')
-        + '<div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);margin-top:4px">'
-        + '<div style="font-size:13px;font-weight:800">الفرق</div>'
-        + '<div style="font-weight:800">' + egp(Math.abs(gap)) + ' <small>ج.م</small></div></div>'
-        + '<div class="card-s" style="margin-top:8px;line-height:1.85">الفرق كله من سطر الموردين: هو بيخصم الرصيد اللي فاضل عليه آخر الشهر (' + egp(mz.suppClose) + ')، إحنا بنخصم اللي سدده فعلاً (' + egp(mz.suppPaid) + '). الفرق بين الطريقتين ' + egp(Math.abs(suppGap)) + ' ج.م. الرصيد ' + egp(mz.suppClose) + ' ظاهر تحت في المستحقات كدين عليه، مش مخصوم من الشهر.</div>'
-        + '</div>';
-    }
-  }
+  // 4. الخزنة
+  h += '<div class="card"><div class="card-h"><div class="card-t">٤. الخزنة</div></div>'
+    + bRow('رصيد أول الشهر', m.openCash, 'رصيد آخر الشهر اللي قبله')
+    + bRow('+ التغير في الكاش', m.cashChange, '')
+    + bRow('= الرصيد المتوقع', m.expectedCash, '')
+    + bRow('الرصيد الفعلي', m.actualCash, 'اللي عدّيته بنفسك')
+    + '</div>';
 
-  if (b.receivables || b.payables) {
-    var rec = b.receivables || {}, pay = b.payables || {};
-    var recSub = rec.ok
-      ? (rec.count + ' عميل عليهم مبالغ' + (rec.people && rec.people.length ? ' — أكبرهم: ' + rec.people.map(function (p) { return p.name + ' ' + egp(p.amount); }).join('، ') : ''))
-      : (rec.note || 'مقدرتش أقرأ التبويب');
-    var payNeg = (pay.people || []).some(function (p) { return p.amount < 0; });
-    var paySub = pay.ok
-      ? (((pay.people || []).length ? pay.people.map(function (p) { return p.name + ' ' + egp(p.amount); }).join('، ') : 'مفيش أرصدة')
-         + (payNeg ? ' — الأرصدة فيها موجب وسالب، والاتجاه مش مؤكد من التبويب نفسه.' : ''))
-      : (pay.note || 'مقدرتش أقرأ التبويب');
-    h += '<div class="card"><div class="card-h"><div class="card-t">المستحقات</div><div class="card-s">تبويب العملاء والموردين</div></div>'
-      + blRow('العملاء (لك — فلوس عند العملاء)', rec.ok ? rec.total : null, '')
-      + '<div class="card-s" style="margin:-6px 0 10px">' + esc(recSub) + '</div>'
-      + blRow('الموردين (عليك — فلوس عليك)', pay.ok ? pay.total : null, '')
-      + '<div class="card-s" style="margin-top:-6px">' + esc(paySub) + '</div>'
-      + (mz && mz.suppClose !== undefined ? blRow('الموردين آخر المده (' + mz.label + ') — دين عليك', mz.suppClose, '') + '<div class="card-s" style="margin:-6px 0 0">ده الرصيد اللي فاضل عليك آخر الشهر، ظاهر هنا كدين ومش مخصوم من الشهر.</div>' : '')
-      + '</div>';
-  }
-  if (b.stock) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">المخزون</div><div class="card-s">تبويب الميزانيه — استرشادي</div></div>'
-      + blRow('قيمة المخزون (آخر المده)', b.stock.costValue, 'strong')
-      + blRow('فرق المخزون', b.stock.diff, '')
-      + '<div class="card-s" style="margin-top:8px">قيمة المخزون بسعر البيع تحتاج تصدير المخزون من e-Stock، ولسه مش موجود.</div></div>';
-  }
-  if (b.cash && b.cash.ok) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">الخزنة</div><div class="card-s">تبويب الخزنه' + (b.cash.month ? ' — ' + esc(monthName(b.cash.month)) : '') + '</div></div>'
-      + blRow('رصيد الخزنة', b.cash.balance, 'strong')
-      + blRow('داخل الشهر', b.cash.monthIn, '')
-      + blRow('خارج الشهر', b.cash.monthOut, 'minus')
-      + '</div>';
-  }
-  if (b.gaps && b.gaps.length) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">اللي لسه ناقص</div></div>'
-      + b.gaps.map(function (g) { return '<div style="display:flex;gap:8px;font-size:12px;color:var(--muted);line-height:1.7;padding:4px 0"><span>•</span><span>' + esc(g) + '</span></div>'; }).join('')
-      + '</div>';
-  }
+  // 5. الفرق
+  var diffTone = (m.diff === null) ? '' : (Math.abs(m.diff) < 1 ? 'ok' : 'bad');
+  h += '<div class="card"><div class="card-h"><div class="card-t">٥. الفرق</div></div>'
+    + bRow('المتوقع − الفعلي', m.diff, m.diff === null ? '' : (Math.abs(m.diff) < 1 ? 'صفر: أرقامك متماسكة' : 'فيه فرق — يعني حاجة مش مسجلة'), diffTone)
+    + (m.diff !== null && Math.abs(m.diff) >= 1
+        ? '<div class="card-s" style="margin-top:8px;line-height:1.8;color:var(--bad)">الفرق ده مش خطأ حسابي: معناه فيه فلوس دخلت أو خرجت من غير ما تتسجل في الشهر ده.</div>' : '')
+    + '</div>';
+
+  // مدخلات الشهر
+  h += '<div class="card"><div class="card-h"><div class="card-t">أرقام الشهر اللي بيدخلها</div><div class="card-s">٣ أرقام بس</div></div>'
+    + '<div class="up-row up-head" style="grid-template-columns:1.2fr 1fr 1fr 1fr"><div>الشهر</div><div>ق ر</div><div>فرست آخر الشهر</div><div>الخزنة آخر الشهر</div></div>'
+    + '<div class="up-row" style="grid-template-columns:1.2fr 1fr 1fr 1fr">'
+    + '<div>' + esc(shortMonth(m.month)) + '</div>'
+    + '<div><input id="inQR" inputmode="decimal" value="' + (m.qr === null ? '' : m.qr) + '" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px"></div>'
+    + '<div><input id="inFirst" inputmode="decimal" value="' + (m.suppBalance === null ? '' : m.suppBalance) + '" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px"></div>'
+    + '<div><input id="inCash" inputmode="decimal" value="' + (m.actualCash === null ? '' : m.actualCash) + '" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px"></div>'
+    + '</div>'
+    + '<button class="mchip" style="width:100%;margin-top:10px" onclick="saveInputs()">احفظ أرقام الشهر</button>'
+    + '<div id="inMsg" class="card-s" style="margin-top:8px"></div>'
+    + '</div>';
+
+  // المقارنة
+  h += '<div class="card"><div class="card-h"><div class="card-t">مقارنة الشهور</div><div class="card-s">فبراير — ديسمبر ٢٠٢٦</div></div>'
+    + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px">'
+    + '<tr style="color:var(--muted)"><th style="text-align:right;padding:6px 4px">الشهر</th><th>المبيعات</th><th>ق ر</th><th>الهامش</th><th>مصاريف</th><th>صافي الربح</th><th>تغير الكاش</th><th>الفرق</th><th>النمو</th></tr>'
+    + rows.map(function (r) {
+        var g = (r.salesChangePct === null || r.salesChangePct === undefined) ? '—'
+          : (r.salesChangePct >= 0 ? '+' : '') + nf(r.salesChangePct, 1) + '%';
+        var gc = (r.salesChangePct === null || r.salesChangePct === undefined) ? 'var(--muted)' : (r.salesChangePct >= 0 ? 'var(--ok)' : 'var(--bad)');
+        function cell(v, money) { return v === null || v === undefined ? '—' : (money ? egp(v) : nf(v, 1) + '%'); }
+        return '<tr style="border-top:1px solid var(--line)"><td style="text-align:right;padding:6px 4px">' + esc(shortMonth(r.month)) + '</td>'
+          + '<td style="text-align:center">' + cell(r.sales, true) + '</td>'
+          + '<td style="text-align:center">' + cell(r.qr, true) + '</td>'
+          + '<td style="text-align:center">' + cell(r.marginPct) + '</td>'
+          + '<td style="text-align:center">' + cell(r.opex, true) + '</td>'
+          + '<td style="text-align:center">' + cell(r.net, true) + '</td>'
+          + '<td style="text-align:center">' + cell(r.cashChange, true) + '</td>'
+          + '<td style="text-align:center">' + cell(r.diff, true) + '</td>'
+          + '<td style="text-align:center;color:' + gc + '">' + g + '</td></tr>';
+      }).join('')
+    + '</table></div></div>';
+
+  h += '<div class="card"><div class="card-h"><div class="card-t">الاتجاه</div><div class="card-s">المبيعات وصافي الربح</div></div>' + chartTwo(rows) + '</div>';
+
+  h += '<div class="card"><div class="card-h"><div class="card-t">القراءة</div></div>'
+    + budgetReads(rows).map(function (t) { return '<div class="card-s" style="line-height:1.9;margin-bottom:6px">' + esc(t) + '</div>'; }).join('')
+    + '</div>';
+
   return h;
 }
 
-function pickBMonth(k) { APP.bMonth = k; render(); }
-
-function missingText(m) {
-  var miss = [];
-  if (m.sales === null) miss.push('المبيعات');
-  if (m.cogs === null) miss.push('تكلفة المبيعات');
-  return miss.length ? miss.join(' و') + ' لسه مش متسجّلة' : 'بيانات ناقصة';
+function saveInputs() {
+  var m = APP.bMonth;
+  var qr = document.getElementById('inQR'), f = document.getElementById('inFirst'), c = document.getElementById('inCash');
+  var msg = document.getElementById('inMsg');
+  if (!qr || !f || !c) return;
+  if (msg) msg.textContent = 'بيتحفظ…';
+  var body = { action: 'setInputs', month: m, qr: qr.value === '' ? null : Number(qr.value),
+               first: f.value === '' ? null : Number(f.value), cash: c.value === '' ? null : Number(c.value) };
+  fetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (msg) msg.textContent = d && d.ok ? 'اتحفظ ✔' : ('مقدرتش أحفظ: ' + ((d && d.error) || ''));
+      if (d && d.ok) load();
+    })
+    .catch(function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e.message; });
 }
 
-function blRow(label, val, kind) {
-  kind = kind || '';
-  var minus = kind.indexOf('minus') > -1;
-  var pending = kind.indexOf('pending') > -1;
-  var strong = kind.indexOf('strong') > -1;
-  var net = kind.indexOf('net') > -1;
-  var shown = (val === null || val === undefined)
-    ? '<span style="color:var(--muted)">—</span>'
-    : (minus ? '−' : '') + egp(Math.abs(val)) + ' <small>ج.م</small>';
-  var color = net ? 'var(--navy)' : (strong ? 'var(--ink)' : 'var(--ink)');
-  var style = net ? ' style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"' : '';
-  return '<div class="row"' + style + '><div class="row-main"><div class="row-t"' + (net || strong ? ' style="font-weight:800"' : '') + '>' + esc(label)
-    + (pending ? ' <span class="pill" style="background:var(--warn-bg);color:var(--warn);font-size:10px">قيد التأكيد</span>' : '') + '</div></div>'
-    + '<div class="row-v" style="color:' + color + ';font-weight:' + (net ? 800 : strong ? 800 : 700) + '">' + shown + '</div></div>';
-}
-
-function demoBudget() {
-  var mk = [];
-  var rows = [['2026-09', 92069, 67671], ['2026-10', 104320, 75840], ['2026-11', 98750, 71420]];
-  rows.forEach(function (r) {
-    mk.push({ month: r[0], label: monthName(r[0]), sales: r[1], cogs: r[2], gross: r[1] - r[2],
-      opex: 4200, wages: 8200, wagesPending: false, net: (r[1] - r[2]) - 12400 });
-  });
-  var miz = [['2026-10', 60000, 21000, 370000, 360000, 6500, 4800, 25000, 18000, 42000],
-             ['2026-11', 68000, 20000, 360000, 350000, 4800, 3100, 18000, 11000, 50000]].map(function (r) {
-    return { month: r[0], label: monthName(r[0]), qr: r[1], sheetOpex: r[2],
-      stockOpen: r[3], stockClose: r[4], stockDiff: r[4] - r[3],
-      custOpen: r[5], custClose: r[6], custDiff: r[6] - r[5],
-      suppOpen: r[7], suppClose: r[8], suppPaid: r[7] - r[8],
-      profitNet: r[1] - r[2], cashNet: (r[1] - r[2]) - (r[4] - r[3]) - (r[6] - r[5]) - (r[7] - r[8]),
-      hisNet: r[9], complete: true };
-  });
-  return { ok: true, months: mk, latest: mk[mk.length - 1], miz: miz, totals: { opening: 3420, advances: 1150 },
-    cross: { expenses: 15177, sales: 220000 },
-    gaps: ['عرض تجريبي — الأرقام توضيحية فقط.', 'المصروفات مسجّلة إجمالي شهري بدون تصنيف.'] };
-}
-
-/* ---------- reports ---------- */
 function screenReports() {
   var rateCard = '<div class="card" style="margin-top:0;cursor:pointer" onclick="openRate()">'
     + '<div class="row" style="border:0;padding:2px 0"><div class="row-main">'
