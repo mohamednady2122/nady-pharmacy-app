@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '5.3 — 2026-12-27';
+var APP_VERSION = '5.5 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1090,6 +1090,11 @@ function screenBudget() {
     return '<button class="mchip' + (k === m.month ? ' on' : '') + '" onclick="pickBMonth(\'' + k + '\')">' + esc(shortMonth(k)) + '</button>';
   }).join('') + '</div>';
 
+  var chartRows = rows.map(function (r) { return { month: r.month, label: r.label, sales: r.sales, net: r.netProfit }; });
+  if (chartRows.filter(function (r) { return r.net !== null; }).length > 1) {
+    h += '<div class="card"><div class="card-h"><div class="card-t">صافي الربح شهر بشهر</div><div class="card-s">الخط المتقطع</div></div>' + chartTwo(chartRows) + '</div>';
+  }
+
   var open = !!APP.bOpen;
   h += '<div class="card" style="padding:0;margin-top:0"><button class="mchip" style="width:100%;border-radius:0;font-size:13px" '
     + 'onclick="toggleBDetail()">' + (open ? 'إخفاء التفاصيل' : 'التفاصيل') + '</button></div>';
@@ -1159,6 +1164,9 @@ function screenBudget() {
 
   // ٦. الأرقام اللي بيدخلها
   h += '<div class="card"><div class="card-h"><div class="card-t">٦. الأرقام اللي بيدخلها</div><div class="card-s">كلها اختيارية — اللي يدخله بيتحسب</div></div>'
+    + (m.cashSource === 'sheet'
+        ? '<div class="card-s" style="line-height:1.8;margin-bottom:6px">رصيد الخزنة بيتقري من تبويب «الخزنه» في شيتك — مش محتاج تكتبه. اللي تكتبه هنا بيغلب الشيت.</div>'
+        : '')
     + '<div class="up-row up-head" style="grid-template-columns:1.1fr 1fr 1fr"><div>الشهر</div><div>' + esc(shortMonth(m.month)) + '</div><div></div></div>'
     + [['inQR', 'ق ر', m.qr], ['inCash', 'رصيد الخزنة آخر الشهر', m.cashClose], ['inFirst', 'رصيد فرست', m.suppliers],
        ['inStock', 'مخزون آخر الشهر بالتكلفة', m.stockClose], ['inVoda', 'فودافون غير مصفّر', m.vodafone],
@@ -1170,6 +1178,17 @@ function screenBudget() {
       }).join('')
     + '<button class="mchip" style="width:100%;margin-top:10px" onclick="saveInputs()">احفظ أرقام الشهر</button>'
     + '<div id="inMsg" class="card-s" style="margin-top:8px"></div>'
+    + '</div>';
+
+  var bc = (d.budget && d.budget.cash) || {};
+  h += '<div class="card"><div class="card-h"><div class="card-t">٧. اللي في الشيت</div><div class="card-s">التطبيق بيقرا بس</div></div>'
+    + (bc.ok
+        ? (bc.emptyish
+            ? tRow('رصيد الخزنة', null, 'تبويب «' + (bc.tab || 'الخزنه') + '» فاضي أو كله أصفار — الرقم مش موجود')
+            : tRow('رصيد الخزنة', bc.balance, 'من تبويب «' + (bc.tab || 'الخزنه') + '» سطر ' + bc.row + (bc.day ? ' · ' + bc.day : '')))
+        : tRow('رصيد الخزنة', null, (bc.note || 'مقدرتش أقرا التبويب')))
+    + tRow('حسابك (له − عليه)', lg ? lg.net : null, 'من تبويب «حساب د محمد» — السنة كلها')
+    + '<div class="card-s" style="margin-top:8px;line-height:1.8">الشيت هو الأصل: هو بيكتب فيه والتطبيق بيقرا منه. التطبيق مابيكتبش في أي تبويب من تبويباته.</div>'
     + '</div>';
 
   h += '<div class="card"><div class="card-h"><div class="card-t">مرة واحدة بس</div><div class="card-s">مش شهري</div></div>'
