@@ -183,6 +183,7 @@ var I = {
   items: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 12.3 12.3 20.6a2 2 0 0 1-2.8 0L3 14.1V3h11.1l6.5 6.5a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg>',
   stock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 12 3l9 5.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8.5Z"/><path d="M3 8.5 12 14l9-5.5"/><path d="M12 14v7"/></svg>',
   cash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="3"/><path d="M2.5 10h19"/><circle cx="17" cy="14.5" r="1.2"/></svg>',
+  rates: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V10M9 20V4M15 20v-7M21 20V7"/></svg>',
   reports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>',
   imports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m7.5 10.5 4.5 4 4.5-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
   budget: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M9 9h6"/><path d="M9 13h6"/><path d="M9 17h3"/></svg>',
@@ -364,7 +365,7 @@ var TABS = [
   ['dash', 'الرئيسية', I.dash],
   ['items', 'الأصناف', I.items],
   ['stock', 'المخزون', I.stock],
-  ['cash', 'الخزنة', I.cash],
+  ['rates', 'معدلات', I.rates],
   ['budget', 'الميزانية', I.budget],
   ['reports', 'التقارير', I.reports],
   ['imports', 'الاستيراد', I.imports]
@@ -435,7 +436,7 @@ function go(screen) { APP.screen = screen; APP.q = ''; render(); }
 function screenBody() {
   if (APP.screen === 'items') return screenItems();
   if (APP.screen === 'stock') return screenStock();
-  if (APP.screen === 'cash') return screenCash();
+  if (APP.screen === 'rates') return screenRates();
   if (APP.screen === 'budget') return screenBudget();
   if (APP.screen === 'reports') return screenReports();
   if (APP.screen === 'imports') return screenImports();
@@ -876,6 +877,131 @@ function screenCash() {
         + '<div class="row-v"><b style="color:' + (isIn ? 'var(--ok)' : 'var(--bad)') + '">' + (isIn ? '+' : '−') + egp(amt) + '</b><span>ج.م</span></div></div>';
     }).join('') + '</div>';
   return h;
+}
+
+/* ---------- معدلات ---------- */
+function screenRates() {
+  var r = APP.rates || null;
+  var h = '<div class="card" style="margin-top:0;background:linear-gradient(150deg,#00306F,#004A93);border:0;color:#fff">'
+    + '<div class="card-s" style="color:rgba(255,255,255,.75)">معدلات</div>'
+    + '<div style="font-size:16px;font-weight:800;margin-top:4px">أدوية بس — أعلى الأصناف مبيعاً</div>'
+    + '<div style="font-size:11.5px;opacity:.88;margin-top:8px;line-height:1.75">'
+    + 'متوسط الشهر = الكمية المباعة ÷ عدد الشهور اللي الصنف اتباع فيها فعلاً.<br>'
+    + 'المخزون بوحدة تصدير المخزون زي ما هي بالظبط (بالكسور)، مش محوّلة.</div>'
+    + (r && r.stockDate ? '<div style="font-size:11.5px;opacity:.88;margin-top:6px">المخزون بتاريخ ' + esc(r.stockDate) + '</div>' : '')
+    + '</div>';
+  h += '<div class="card" style="margin-top:0">'
+    + '<div class="search"><input id="ratesq" value="' + esc(APP.rq || '') + '" placeholder="اكتب اسم الصنف أو الكود" '
+    + 'oninput="ratesTyped(this.value)" style="border:0;outline:0;flex:1;font-size:13px;background:transparent"></div>'
+    + '<div id="rateslist" style="margin-top:8px">' + (r ? ratesListHtml() : '<div class="card-s">بيحمّل…</div>') + '</div>'
+    + '</div>';
+  h += '<div id="ratesun">' + (r ? ratesUnclassHtml() : '') + '</div>';
+  if (!r) setTimeout(loadRates, 30);
+  return h;
+}
+
+function loadRates() {
+  jsonpGet(API_BASE + '?page=ratesPreview&limit=40', function (d) {
+    if (!d || !d.ok) {
+      var el = document.getElementById('rateslist');
+      if (el) el.innerHTML = '<div class="card-s" style="color:var(--bad)">' + esc((d && d.error) || 'مقدرتش أجيب المعدلات دلوقتي') + '</div>';
+      return;
+    }
+    APP.rates = d;
+    render();
+  });
+}
+
+var ratesTimer = null;
+function ratesTyped(v) {
+  APP.rq = v;
+  clearTimeout(ratesTimer);
+  ratesTimer = setTimeout(function () {
+    var el = document.getElementById('rateslist');
+    if (el) el.innerHTML = ratesListHtml();
+  }, 200);
+}
+
+function ratesRow(it, i) {
+  var unit = it.unit ? ' ' + esc(it.unit) : '';
+  var stockTxt = (it.stock === null || it.stock === undefined) ? '—' : nf(it.stock, 3);
+  var coverTxt = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
+  return '<div class="row"><div class="row-main">'
+    + '<div class="row-t">' + (i ? '<span style="opacity:.5;font-weight:600">' + i + ' · </span>' : '') + esc(it.name || it.code) + '</div>'
+    + '<div class="row-s">كود ' + esc(it.code || '—')
+      + ' · مباع ' + nf(it.qty, 2) + ' في ' + nf(it.months) + ' شهر'
+      + (it.months === 1 ? ' (شهر واحد بس)' : '')
+      + ' · مخزون ' + stockTxt + unit
+      + ' · تغطية ' + coverTxt + ' شهر</div></div>'
+    + '<div class="row-v"><b>' + nf(it.avg, 2) + '</b><span>متوسط/شهر</span></div></div>';
+}
+
+function ratesListHtml() {
+  var r = APP.rates || {};
+  var all = r.meds || [];
+  var q = String(APP.rq || '').trim().toLowerCase();
+  var list, note;
+  if (q) {
+    list = all.filter(function (it) {
+      return String(it.name || '').toLowerCase().indexOf(q) >= 0 || String(it.code || '').indexOf(q) >= 0;
+    }).slice(0, 40);
+    note = list.length ? (nf(list.length) + ' نتيجة') : 'مفيش صنف بالاسم أو الكود ده في الأدوية';
+  } else {
+    list = all.slice(0, 20);
+    note = 'أعلى ' + nf(list.length) + ' صنف بالمبيع من ' + nf(all.length) + ' صنف دواء اتباع';
+  }
+  var h = '<div class="card-s" style="margin-bottom:6px">' + note + '</div>';
+  if (!list.length) return h;
+  return h + list.map(function (it, i) { return ratesRow(it, q ? 0 : i + 1); }).join('');
+}
+
+function ratesUnclassHtml() {
+  var r = APP.rates || {};
+  var top = r.gaps || [], sv = r.services || [], dp = r.dups || [], bs = r.bothStock || [];
+  var c = r.counts || {};
+  if (!top.length && !sv.length && !dp.length) return '';
+  var h = '<div class="card"><div class="card-h"><div class="card-t">خلص رصيده</div>'
+    + '<div class="card-s">' + nf(c.gaps || 0) + ' صنف</div></div>'
+    + '<div class="card-s" style="line-height:1.75;margin-bottom:8px">أصناف اتباعت السنة دي ومش موجودة في تصدير المخزون — يعني خلص رصيدها. '
+    + 'مرتّبين بالمبيع، وأولهم أكبر صنف مبيع في الصيدلية. متوسط الشهر ومعاه آخر شهر اتباع فيه عشان تعرف تطلب قد إيه.</div>';
+  if ((c.dups || 0) || (c.services || 0)) {
+    h += '<div class="card-s" style="line-height:1.8;margin-bottom:8px;opacity:.85">'
+      + nf(c.dups || 0) + ' كود قديم لنفس صنف موجود في المخزون (اتجمع على الصنف الأصلي ومش هنا) · '
+      + nf(c.services || 0) + ' بند خدمة اتشال (عمره ما اتشرى فمش صنف)</div>';
+  }
+  h += top.map(function (it, i) {
+    return '<div class="row"><div class="row-main">'
+      + '<div class="row-t">' + (i + 1) + ' · ' + esc(it.name || it.code) + '</div>'
+      + '<div class="row-s">كود ' + esc(it.code) + ' · مباع ' + nf(it.qty, 2) + ' في ' + nf(it.months) + ' شهر'
+      + ' · متوسط ' + nf(it.avg, 2) + '/شهر'
+      + (it.last ? ' · آخر بيع ' + esc(it.last) : '')
+      + '</div></div>'
+      + '<div class="row-v"><b>' + nf(it.qty, 0) + '</b><span>مباع</span></div></div>';
+  }).join('');
+  if (dp.length) {
+    h += '<div class="card-s" style="margin:10px 0 6px;font-weight:800">أكواد قديمة اندمجت (' + nf(c.dups || 0) + ')</div>'
+      + dp.map(function (x) {
+          return '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.name || x.code) + '</div>'
+            + '<div class="row-s">كود ' + esc(x.code) + ' · ' + nf(x.qty, 2) + ' وحدة اتحسبت على كود ' + esc(x.into)
+            + (x.intoName ? ' (' + esc(x.intoName) + ')' : '') + '</div></div></div>';
+        }).join('');
+  }
+  if (sv.length) {
+    h += '<div class="card-s" style="margin:10px 0 6px;font-weight:800">بنود خدمة اتشالت (' + nf(c.services || 0) + ')</div>'
+      + '<div class="card-s" style="margin-bottom:6px">مش في المخزون وعمرها ما ظهرت في المشتريات — لو واحد منها دواء حقيقي قولّي</div>'
+      + sv.map(function (x) {
+          return '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.name || x.code) + '</div>'
+            + '<div class="row-s">كود ' + esc(x.code) + ' · مباع ' + nf(x.qty, 2) + (x.last ? ' · آخر بيع ' + esc(x.last) : '') + '</div></div></div>';
+        }).join('');
+  }
+  if (bs.length) {
+    h += '<div class="card-s" style="margin:10px 0 6px;font-weight:800">أسماء مكرّرة على أكواد موجودة (' + nf(c.bothStock || 0) + ')</div>'
+      + bs.map(function (x) {
+          return '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.name || x.code) + '</div>'
+            + '<div class="row-s">كود ' + esc(x.code) + ' · بيطابق ' + esc((x.matches || []).join(', ')) + '</div></div></div>';
+        }).join('');
+  }
+  return h + '</div>';
 }
 
 /* ---------- budget ---------- */
@@ -1357,11 +1483,6 @@ function saveInputs() {
 }
 
 function screenReports() {
-  var rateCard = '<div class="card" style="margin-top:0;cursor:pointer" onclick="openRate()">'
-    + '<div class="row" style="border:0;padding:2px 0"><div class="row-main">'
-    + '<div class="row-t">معدل بيع الأصناف</div>'
-    + '<div class="row-s">دوّر بكود الصنف أو اسمه، وشوف الكمية ومرات البيع شهر بشهر وسنة بسنة</div></div>'
-    + '<div class="row-v"><b>‹</b></div></div></div>';
   var d = APP.data;
   var un = d.units || null;
   var unitCard = '<div class="card" style="margin-top:0;cursor:pointer" onclick="openUnits(' + ((un && un.missing) ? "'missing'" : "'all'") + ')">'
@@ -1376,7 +1497,7 @@ function screenReports() {
     + '<div class="row-t">المقارنة والاتجاه</div>'
     + '<div class="row-s">الشهور جنب بعضها: المبيعات وصافي الربح، جدول واتجاه</div></div>'
     + '<div class="row-v"><b>‹</b></div></div></div>';
-  var h = rateCard + unitCard + trendCard;
+  var h = unitCard + trendCard;
   var mom = d.mom || [];
   if (mom.length) {
     h += '<div class="card" style="margin-top:0"><div class="card-h"><div class="card-t">مقارنة شهر بشهر</div><div class="card-s">آخر ' + mom.length + ' شهور</div></div>'
