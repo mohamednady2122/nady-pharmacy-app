@@ -1257,19 +1257,21 @@ function screenBudget() {
   /* ---------- ٣. الميزانية باللينا والعلينا ---------- */
   h += '<div class="card"><div class="card-h"><div class="card-t">٣. الميزانية باللينا والعلينا</div><div class="card-s">آخر ' + esc(shortMonth(m.month)) + '</div></div>'
     + '<div style="font-size:12px;font-weight:800;margin-top:8px;color:var(--ok)">لينا</div>'
-    + tRow('رصيد الخزنة', m.cashClose, m.cashSource === 'sheet' ? 'مقروء من تبويب «الخزنه»' : null)
-    + tRow('فودافون كاش غير مصفّر', m.vodafone, 'حساب تسوية — اللي فاضل معاك')
-    + tRow('انستاباي غير مصفّر', m.instapay, 'حساب تسوية')
+    + tRow('رصيد الخزنة', m.cashClose, m.cashSource === 'sheet' ? 'مقروء من تبويب «الخزنه»'
+        : (m.cashSource === 'balance' ? 'من تبويب «الميزانيه» — آخر المده' : null))
     + tRow('عملاء (أرصدة)', m.customers, m.custSource === 'file'
         ? 'من ملف العملاء — رصيد حالي مش مبيعات آجلة متراكمة' : 'من ملف المبيعات (تقديري)')
     + tRow('مخزون آخر الشهر بالتكلفة', m.stockClose, 'من شيت المخزون')
-    + tRow('أصول ثابتة', m.fixedAssets, 'تلاجة، تكييف، رفوف، تشطيب')
-    + tRow('فلوس في البنك', b3.bankCash, null)
+    + tRow('أصول ثابتة', m.fixedAssets, m.fixedAssets === null ? 'مش مسجل — محتاج رقم تقريبي للتلاجة والتكييف والرفوف والمكن' : 'تلاجة، تكييف، رفوف، تشطيب، مكن')
     + tRow('إجمالي لينا', m.assets, '', true)
     + '<div style="font-size:12px;font-weight:800;margin-top:12px;color:var(--bad)">علينا</div>'
-    + tRow('فرست', m.suppliers, 'المورد الوحيد اللي بتتعامل معاه بالأجل')
+    + tRow('فرست', m.suppliers, 'المورد الوحيد بالأجل — فودافون بتتصفى عليه، فمش بند لوحده')
     + tRow('إجمالي علينا', m.liabilities, '', true)
     + tRow('= حقوق ملكية صاحب الصيدلية', m.equity, 'لينا − علينا', true)
+    + (m.equity === null && m.equityExFixed !== undefined && m.equityExFixed !== null
+        ? tRow('حقوق الملكية قبل الأصول الثابتة', m.equityExFixed, 'لينا (من غير الأصول الثابتة) − علينا. الرقم النهائي بيزيد بقيمة الأصول لما تتسجل')
+        : '')
+    + '<div class="card-s" style="margin-top:8px;line-height:1.8">حساب صاحب الصيدلية (د محمد) مش بند تشغيلي — بيتعرض لوحده في الكارت اللي تحت، ومش داخل في لينا ولا علينا.</div>'
     + '</div>';
 
   /* ---------- ٤. حساب صاحب الصيدلية ---------- */
@@ -1309,8 +1311,7 @@ function screenBudget() {
     + (m.cashSource === 'sheet'
         ? '<div class="card-s" style="line-height:1.8;margin-bottom:6px">رصيد الخزنة بيتقري من تبويب «الخزنه» في شيتك. اللي تكتبه هنا بيغلب الشيت.</div>' : '')
     + [['inQR', 'ق ر', m.qr], ['inCash', 'رصيد الخزنة آخر الشهر', (m.cashSource === 'sheet' ? null : m.cashClose)], ['inFirst', 'رصيد فرست', m.suppliers],
-       ['inStock', 'مخزون آخر الشهر بالتكلفة', m.stockClose], ['inVoda', 'فودافون غير مصفّر', m.vodafone],
-       ['inInsta', 'انستاباي غير مصفّر', m.instapay], ['inDraw', 'سحب كاش', m.cashDraw]
+       ['inStock', 'مخزون آخر الشهر بالتكلفة', m.stockClose], ['inDraw', 'سحب كاش', m.cashDraw]
       ].map(function (f) {
         return '<div class="up-row" style="grid-template-columns:1.2fr 1fr"><div style="font-size:12px">' + esc(f[1]) + '</div>'
           + '<div><input id="' + f[0] + '" inputmode="decimal" value="' + (f[2] === null || f[2] === undefined ? '' : f[2]) + '" '
