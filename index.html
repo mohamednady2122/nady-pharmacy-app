@@ -1661,7 +1661,8 @@ function unitItemCard(it) {
       + (p.unit === 'علبة' ? ''
           : ('<input id="' + id + '" inputmode="decimal" value="' + (known ? p.factor : '') + '" placeholder="معامل" '
              + 'style="width:74px;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px;text-align:center">'
-             + '<button class="mchip" onclick="ufSave(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">حفظ</button>'))
+             + '<button class="mchip" onclick="ufSave(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">حفظ</button>'
+             + (known ? '<button class="mchip" style="padding:4px 8px" onclick="ufClear(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\')">امسح</button>' : '')))
       + '</div>'
       + '<div style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.8">'
       + (p.unit === 'علبة' ? 'العلبة هي الأساس — معاملها ١ ومش بيتغير'
@@ -1702,6 +1703,16 @@ function ufSave(code, unit, inputId) {
     APP.units.done = false;
     unitsLoad(true);
   }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
+}
+
+function ufClear(code, unit) {
+  var msg = document.getElementById('unitMsg');
+  if (msg) msg.textContent = 'بيتمسح…';
+  ufPost({ action: 'setUnitFactor', code: code, unit: unit, factor: 0 }, function (d) {
+    if (msg) msg.textContent = 'اتمسح: ' + unit + ' رجع من غير معامل';
+    APP.units.done = false;
+    unitsLoad(true);
+  }, function (e) { if (msg) msg.textContent = 'مقدرتش أمسح: ' + e; });
 }
 
 function ufUse(code, unit, factor, why) {
