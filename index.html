@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '5.1 — 2026-12-27';
+var APP_VERSION = '5.2 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -440,6 +440,7 @@ function screenBody() {
   if (APP.screen === 'imports') return screenImports();
   if (APP.screen === 'rate') return screenRate();
   if (APP.screen === 'units') return screenUnits();
+  if (APP.screen === 'trend') return screenTrend();
   return screenDash();
 }
 
@@ -921,7 +922,7 @@ function pickBMonth(m) { APP.bMonth = m; render(); }
 
 function bRow(label, val, sub, tone) {
   var shown = (val === null || val === undefined)
-    ? '<span class="pill" style="background:var(--warn-bg);color:var(--warn);font-size:10px">غير مكتمل</span>'
+    ? '<span style="color:var(--muted)">—</span>'
     : egp(val) + ' <small>ج.م</small>';
   var color = tone === 'ok' ? 'var(--ok)' : (tone === 'bad' ? 'var(--bad)' : 'var(--ink)');
   return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line)">'
@@ -1004,6 +1005,47 @@ function budgetReads(rows) {
   return lines;
 }
 
+function toggleBDetail() { APP.bOpen = !APP.bOpen; render(); }
+
+/* أكبر سبب للفرق بين «كسبت كام» و«معاك كام» — جملة واحدة بالرقم */
+function bCause(m) {
+  var items = [
+    ['مبيعات آجلة لسه ما اتحصّلتش', m.recvIncrease],
+    ['بضاعة زادت في المخزن', m.stockIncrease],
+    ['حركة حساب فرست', m.suppIncrease],
+    ['بضاعة سحبتها لنفسك', m.goodsDraw],
+    ['كاش سحبته', m.cashDraw]
+  ].filter(function (x) { return x[1] !== null && x[1] !== undefined && Math.abs(x[1]) > 0.5; });
+  if (!items.length) return '';
+  items.sort(function (a, b) { return Math.abs(b[1]) - Math.abs(a[1]); });
+  return 'أكبر سبب للفرق: ' + items[0][0] + ' ' + egp(Math.abs(items[0][1])) + ' ج.م.';
+}
+
+function bHero(m) {
+  var miss = (m.missing && m.missing.length) ? m.missing : [];
+  var gap = (m.net === null || m.net === undefined || m.cashChange === null || m.cashChange === undefined)
+    ? null : Math.round((m.net - m.cashChange) * 100) / 100;
+  var sent = !m.complete
+    ? ('الشهر مش مكتمل — ناقص: ' + (miss.length ? miss.join(' · ') : 'بيانات') + '.')
+    : (bCause(m) || 'الربح والكاش متطابقين.');
+  function cell(lbl, val) {
+    return '<div style="text-align:center">'
+      + '<div style="font-size:11px;opacity:.8;font-weight:700">' + esc(lbl) + '</div>'
+      + '<div style="font-size:19px;font-weight:800;margin-top:3px;letter-spacing:-.4px">'
+      + (val === null || val === undefined ? '<span style="font-size:14px;opacity:.65">—</span>' : egp(val))
+      + '</div></div>';
+  }
+  return '<div class="card" style="margin-top:0;background:linear-gradient(150deg,#00306F,#004A93);border:0;color:#fff">'
+    + '<div class="card-t" style="color:#fff">' + esc(m.label) + '</div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:14px">'
+    + cell('كسبت كام', m.net)
+    + cell('معاك كام', m.cashChange)
+    + cell('الفرق بينهم', gap)
+    + '</div>'
+    + '<div style="margin-top:12px;font-size:11.5px;line-height:1.85;opacity:.92">' + esc(sent) + '</div>'
+    + '</div>';
+}
+
 function screenBudget() {
   var d = APP.data || {};
   var rows = (d.budget2 || []).filter(function (r) { return r.sales !== null && r.sales !== undefined; });
@@ -1013,86 +1055,71 @@ function screenBudget() {
   if (!APP.bMonth || months.indexOf(APP.bMonth) < 0) APP.bMonth = months[months.length - 1];
   var m = rows.filter(function (r) { return r.month === APP.bMonth; })[0] || rows[rows.length - 1];
 
-  var h = '<div class="card" style="margin-top:0;background:linear-gradient(150deg,#00306F,#004A93);border:0;color:#fff">'
-    + '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">'
-    + '<div class="card-t" style="color:#fff">' + esc(m.label) + '</div>'
-    + '<div style="font-size:10.5px;opacity:.75">' + (m.complete ? 'مكتمل' : 'غير مكتمل') + '</div></div>'
-    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">'
-    + figBox('صافي الربح', 'كسبت ولا خسرت', m.net, 'ق ر − مصروفات التشغيل')
-    + figBox('التغير في الكاش', 'الفلوس زادت ولا قلت', m.cashChange, 'الربح − زيادة العملاء − زيادة المخزون + حركة فرست − السحب')
-    + '</div>'
-    + '<div style="margin-top:12px;font-size:11px;opacity:.8;line-height:1.8">رقمين مختلفين بطبيعتهم: الأول كسبت ولا خسرت، والتاني الفلوس راحت فين. مش بنجمعهم في رقم واحد. السحب مش مصروف وبيقلل الكاش بس.</div>'
-    + '</div>';
+  var h = bHero(m);
 
   h += '<div class="months">' + months.slice().reverse().map(function (k) {
     return '<button class="mchip' + (k === m.month ? ' on' : '') + '" onclick="pickBMonth(\'' + k + '\')">' + esc(shortMonth(k)) + '</button>';
   }).join('') + '</div>';
 
-  // 1. المبيعات
-  h += '<div class="card"><div class="card-h"><div class="card-t">١. المبيعات</div><div class="card-s">' + esc(m.label) + '</div></div>'
+  var open = !!APP.bOpen;
+  h += '<div class="card" style="padding:0;margin-top:0"><button class="mchip" style="width:100%;border-radius:0;font-size:13px" '
+    + 'onclick="toggleBDetail()">' + (open ? 'إخفاء التفاصيل' : 'التفاصيل') + '</button></div>';
+
+  if (!open) return h;
+
+  // ١. تقسيم المبيعات
+  h += '<div class="card"><div class="card-h"><div class="card-t">١. تقسيم المبيعات</div><div class="card-s">' + esc(m.label) + '</div></div>'
     + bSplitLine('إجمالي المبيعات', m.gross, 'اللي اتقال على الكاشير')
     + bSplitLine('مرتجعات', m.returns === null ? null : -m.returns, 'بترجع البيع وتكلفته مع بعض')
     + bSplitLine('خصومات أصناف', m.discounts === null ? null : -m.discounts, 'خصم على بنود الفاتورة')
     + bSplitLine('خصم بنسبة على الفاتورة', m.discPct === null || m.discPct === undefined ? null : -m.discPct, 'نسبة خصم على إجمالي الفاتورة')
     + '<div style="display:flex;justify-content:space-between;padding:10px 0;border-top:2px solid var(--line);margin-top:4px">'
     + '<div style="font-size:13px;font-weight:800">صافي المبيعات</div><div style="font-weight:800">' + (m.sales === null ? '—' : egp(m.sales) + ' <small>ج.م</small>') + '</div></div>'
-    + '<div class="card-s" style="margin:6px 0 2px;line-height:1.8">صافي المبيعات هو «ق.الصافى» بتاع كل فاتورة زي ما هو في ملف e-Stock — نفس الأساس اللي «ق ر» بيتحسب عليه. كل الحساب بعد كده عليه.</div>'
+    + '<div class="card-s" style="margin:6px 0 2px;line-height:1.8">صافي المبيعات هو «ق.الصافى» بتاع كل فاتورة زي ما هو في ملف e-Stock — نفس الأساس اللي «ق ر» بيتحسب عليه.</div>'
     + bSplitLine('نقدي بدون اسم', m.anon, 'مبيعات كاش لعملاء مش مسجلين')
     + bSplitLine('عملاء بالاسم', m.named, 'منهم آجل ' + egp(m.creditNamed || 0) + ' ج.م')
     + bSplitLine('على أسمائك', m.self, 'مشترياتك وسحبك الشخصي — مش عملاء ومش مستحقات')
-    + '<div class="card-s" style="margin-top:6px">التلاتة بيتجمعوا على صافي المبيعات اللي فوق.</div>'
     + '</div>';
 
-  // 2. الربح
-  h += '<div class="card"><div class="card-h"><div class="card-t">٢. من ق ر لصافي الربح</div></div>'
+  // ٢. ق ر والمصروفات
+  h += '<div class="card"><div class="card-h"><div class="card-t">٢. ق ر والمصروفات</div></div>'
     + bRow('ق ر', m.qr, 'بيدخله هو من برنامج e-Stock — مش بنستنتجه')
     + bRow('مصاريف التشغيل', m.opex, 'من تبويب مصروفات التشغيل — المرتبات جواها')
-    + bRow('صافي الربح', m.net, m.marginPct === null ? '' : 'هامش ' + nf(m.marginPct, 1) + '% من المبيعات')
-    + bMissing(m)
+    + '<div class="card-s" style="margin-top:8px;line-height:1.8">ق ر − مصاريف التشغيل = «كسبت كام» اللي فوق.</div>'
     + '</div>';
 
-  // 3. جسر الكاش
-  h += '<div class="card"><div class="card-h"><div class="card-t">٣. من الربح للكاش</div><div class="card-s">كل بند بتغييره</div></div>'
-    + bRow('صافي الربح', m.net, 'اللي كسبته في الشهر')
+  // ٣. الجسر من الربح للكاش
+  h += '<div class="card"><div class="card-h"><div class="card-t">٣. الجسر من الربح للكاش</div><div class="card-s">من «كسبت كام» لـ«معاك كام»</div></div>'
     + bRow('− زيادة العملاء', m.recvIncrease, 'مبيعات آجلة لسه ما اتحصّلتش — رصيد العملاء ' + (m.recvBalance === null ? '—' : egp(m.recvBalance)))
-    + bRow('− زيادة المخزون', m.stockIncrease, 'المشتريات − (المبيعات − ق ر) — بضاعة اتحولت لكاش أو العكس')
-    + bRow('+ حركة فرست', m.suppIncrease, 'اللي عليك لفرست زاد ولا قل — مستني كشف فرست')
+    + bRow('− زيادة المخزون', m.stockIncrease, 'المشتريات − (المبيعات − ق ر)')
+    + bRow('+ حركة فرست', m.suppIncrease, 'اللي عليك لفرست زاد ولا قل')
     + bRow('− سحب بضاعة', m.goodsDraw, 'بضاعة أخدتها لنفسك — من ملف المبيعات تحت اسم «د/ محمد نادي»')
     + bRow('− سحب كاش', m.cashDraw, 'الفلوس اللي سحبتها كاش — رقم بيدخله هو')
-+ bRow('= التغير في الكاش', m.cashChange, 'مجموع البنود اللي فوق')
     + '</div>';
 
-  // 4. الخزنة
+  // ٤. الخزنة
   h += '<div class="card"><div class="card-h"><div class="card-t">٤. الخزنة</div></div>'
     + bRow('رصيد أول الشهر', m.openCash, 'رصيد آخر الشهر اللي قبله')
-    + bRow('+ التغير في الكاش', m.cashChange, '')
-    + bRow('= الرصيد المتوقع', m.expectedCash, '')
+    + bRow('الرصيد المتوقع آخر الشهر', m.expectedCash, 'أول الشهر + التغير في الكاش')
     + bRow('الرصيد الفعلي', m.actualCash, 'اللي عدّيته بنفسك')
+    + bRow('الفرق', m.diff, (m.diff === null) ? '' : (Math.abs(m.diff) < 1 ? 'صفر: أرقامك متماسكة' : 'فيه فرق — يعني حاجة مش مسجلة'),
+           (m.diff === null) ? '' : (Math.abs(m.diff) < 1 ? 'ok' : 'bad'))
     + '</div>';
 
-  // 5. الفرق
-  var diffTone = (m.diff === null) ? '' : (Math.abs(m.diff) < 1 ? 'ok' : 'bad');
-  h += '<div class="card"><div class="card-h"><div class="card-t">٥. الفرق</div></div>'
-    + bRow('المتوقع − الفعلي', m.diff, m.diff === null ? '' : (Math.abs(m.diff) < 1 ? 'صفر: أرقامك متماسكة' : 'فيه فرق — يعني حاجة مش مسجلة'), diffTone)
-    + (m.diff !== null && Math.abs(m.diff) >= 1
-        ? '<div class="card-s" style="margin-top:8px;line-height:1.8;color:var(--bad)">الفرق ده مش خطأ حسابي: معناه فيه فلوس دخلت أو خرجت من غير ما تتسجل في الشهر ده.</div>' : '')
-    + '</div>';
-
-  // دفتر حسابه — سنة كاملة، بره أعمدة الشهور
+  // ٥. دفتر حسابه
   var dw = (APP.data && APP.data.drawings) || null;
   if (dw && dw.rows) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">دفتر «حساب د محمد» — السنة كلها</div><div class="card-s">مش بيتقري شهر بشهر</div></div>'
-      + '<div class="card-s" style="line-height:1.9">الدفتر فيه ' + nf(dw.rows) + ' حركة للسنة، منها ' + nf(dw.dated) + ' بس بتاريخ. الباقي من غير تاريخ، وملصقات الشهور في الدفتر نفسها غلط (نوفمبر وديسمبر مكتوبين «يناير»). عشان كده مفيش سطر من الدفتر بينسب لشهر، والشهور فوق مش بتاخد منه حاجة.</div>'
+    h += '<div class="card"><div class="card-h"><div class="card-t">٥. دفتر «حساب د محمد»</div><div class="card-s">السنة كلها</div></div>'
+      + '<div class="card-s" style="line-height:1.9">الدفتر فيه ' + nf(dw.rows) + ' حركة للسنة، منها ' + nf(dw.dated) + ' بس بتاريخ. الباقي من غير تاريخ، وملصقات الشهور في الدفتر نفسه غلط (نوفمبر وديسمبر مكتوبين «يناير»)، فمفيش سطر بينسب لشهر.</div>'
       + bRow('له (إجمالي السنة)', dw.inn, 'منها ' + egp(dw.opening || 0) + ' ج.م رصيد افتتاحي')
-      + bRow('عليه (إجمالي السنة)', dw.out, 'ده إجمالي عمود «عليه» في الدفتر — مش مسحوباته')
-      + '<div class="card-s" style="margin-top:8px;line-height:1.9">إجمالي «عليه» متصنّف على كلام «تفاصيل»: مصاريف شخصية ' + egp(dw.personal) + ' ج.م في ' + nf(dw.personalN) + ' سطر · مدفوعات شغل ' + egp(dw.business) + ' ج.م في ' + nf(dw.businessN) + ' سطر · تفاصيل مش واضحة ' + egp(dw.other) + ' ج.م في ' + nf(dw.otherN) + ' سطر · بدون تفاصيل ' + egp(dw.unexplainedTotal) + ' ج.م في ' + nf((dw.unexplained || []).length) + ' سطر.</div>'
-      + ((dw.unexplained && dw.unexplained.length) ? '<div class="card-s" style="line-height:1.8;color:var(--warn)">السطور اللي ملهاش تفاصيل سايبينها غير مفسرة: ' + dw.unexplained.slice(0, 12).map(function (u) { return egp(u.amount); }).join(' · ') + ' ج.م.</div>' : '')
-      + '<div class="card-s" style="margin-top:8px;line-height:1.9;color:var(--warn)">الرقم الوحيد للسحب الشهري اللي بيدخل الحساب هو «سحب كاش» اللي بيدخله هو بنفسه. الدفتر هنا للعرض بس.</div>'
+      + bRow('عليه (إجمالي السنة)', dw.out, 'ده إجمالي عمود «عليه» — مش مسحوباته')
+      + '<div class="card-s" style="margin-top:8px;line-height:1.9">مصنّف على كلام «تفاصيل»: مصاريف شخصية ' + egp(dw.personal) + ' في ' + nf(dw.personalN) + ' سطر · مدفوعات شغل ' + egp(dw.business) + ' في ' + nf(dw.businessN) + ' سطر · تفاصيل مش واضحة ' + egp(dw.other) + ' في ' + nf(dw.otherN) + ' سطر · بدون تفاصيل ' + egp(dw.unexplainedTotal) + ' ج.م من غير تفاصيل.</div>'
+      + '<div class="card-s" style="margin-top:8px;line-height:1.9;color:var(--warn)">الرقم الوحيد للسحب الشهري اللي بيدخل الحساب هو «سحب كاش» اللي بيدخله هو بنفسه.</div>'
       + '</div>';
   }
 
-  // مدخلات الشهر
-  h += '<div class="card"><div class="card-h"><div class="card-t">أرقام الشهر اللي بيدخلها</div><div class="card-s">٤ أرقام بس</div></div>'
+  // ٦. الأرقام اللي بيدخلها
+  h += '<div class="card"><div class="card-h"><div class="card-t">٦. الأرقام اللي بيدخلها</div><div class="card-s">٤ أرقام للشهر</div></div>'
     + '<div class="up-row up-head" style="grid-template-columns:1fr 1fr 1fr 1fr 1fr"><div>الشهر</div><div>ق ر</div><div>فرست</div><div>الخزنة</div><div>سحب كاش</div></div>'
     + '<div class="up-row" style="grid-template-columns:1fr 1fr 1fr 1fr 1fr">'
     + '<div>' + esc(shortMonth(m.month)) + '</div>'
@@ -1105,10 +1132,26 @@ function screenBudget() {
     + '<div id="inMsg" class="card-s" style="margin-top:8px"></div>'
     + '</div>';
 
-  // المقارنة
-  h += '<div class="card"><div class="card-h"><div class="card-t">مقارنة الشهور</div><div class="card-s">فبراير — ديسمبر ٢٠٢٦</div></div>'
+  return h;
+}
+
+/* ---------- المقارنة والاتجاه (شاشة لوحدها، من التقارير) ---------- */
+function openTrend() { APP.screen = 'trend'; render(); }
+function trendBack() { APP.screen = 'reports'; render(); }
+
+function screenTrend() {
+  var d = APP.data || {};
+  var rows = (d.budget2 || []).filter(function (r) { return r.sales !== null && r.sales !== undefined; });
+  var h = '<div class="card" style="margin-top:0"><div class="card-h"><div class="card-t">المقارنة والاتجاه</div>'
+    + '<button class="mchip" onclick="trendBack()">رجوع</button></div>'
+    + '<div class="card-s">شهر بشهر — المبيعات وصافي الربح</div></div>';
+  if (!rows.length) return h + emptyCard('مفيش شهور للمقارنة', 'محتاجة استيراد المبيعات.');
+
+  h += '<div class="card"><div class="card-h"><div class="card-t">الاتجاه</div><div class="card-s">المبيعات وصافي الربح</div></div>' + chartTwo(rows) + '</div>';
+
+  h += '<div class="card"><div class="card-h"><div class="card-t">مقارنة الشهور</div><div class="card-s">' + esc(shortMonth(rows[0].month)) + ' — ' + esc(shortMonth(rows[rows.length - 1].month)) + '</div></div>'
     + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px">'
-    + '<tr style="color:var(--muted)"><th style="text-align:right;padding:6px 4px">الشهر</th><th>إجمالي</th><th>صافي</th><th>ق ر</th><th>الهامش</th><th>مصاريف</th><th>صافي الربح</th><th>تغير الكاش</th><th>الفرق</th><th>النمو</th></tr>'
+    + '<tr style="color:var(--muted)"><th style="text-align:right;padding:6px 4px">الشهر</th><th>إجمالي</th><th>صافي</th><th>ق ر</th><th>الهامش</th><th>مصاريف</th><th>صافي الربح</th><th>الفرق</th><th>النمو</th></tr>'
     + rows.map(function (r) {
         var g = (r.salesChangePct === null || r.salesChangePct === undefined) ? '—'
           : (r.salesChangePct >= 0 ? '+' : '') + nf(r.salesChangePct, 1) + '%';
@@ -1121,18 +1164,14 @@ function screenBudget() {
           + '<td style="text-align:center">' + cell(r.marginPct) + '</td>'
           + '<td style="text-align:center">' + cell(r.opex, true) + '</td>'
           + '<td style="text-align:center">' + cell(r.net, true) + '</td>'
-          + '<td style="text-align:center">' + cell(r.cashChange, true) + '</td>'
           + '<td style="text-align:center">' + cell(r.diff, true) + '</td>'
           + '<td style="text-align:center;color:' + gc + '">' + g + '</td></tr>';
       }).join('')
     + '</table></div></div>';
 
-  h += '<div class="card"><div class="card-h"><div class="card-t">الاتجاه</div><div class="card-s">المبيعات وصافي الربح</div></div>' + chartTwo(rows) + '</div>';
-
   h += '<div class="card"><div class="card-h"><div class="card-t">القراءة</div></div>'
     + budgetReads(rows).map(function (t) { return '<div class="card-s" style="line-height:1.9;margin-bottom:6px">' + esc(t) + '</div>'; }).join('')
     + '</div>';
-
   return h;
 }
 
@@ -1169,7 +1208,12 @@ function screenReports() {
         ? (nf(un.missing) + ' صنف معامله ناقص · ' + nf(un.inferred) + ' مستنتج · ' + nf(un.confirmed) + ' مؤكد')
         : 'لسه مفيش أصناف اتباعت بوحدة غير العلبة') + '</div></div>'
     + '<div class="row-v"><b>‹</b></div></div></div>';
-  var h = rateCard + unitCard;
+  var trendCard = '<div class="card" style="margin-top:0;cursor:pointer" onclick="openTrend()">'
+    + '<div class="row" style="border:0;padding:2px 0"><div class="row-main">'
+    + '<div class="row-t">المقارنة والاتجاه</div>'
+    + '<div class="row-s">الشهور جنب بعضها: المبيعات وصافي الربح، جدول واتجاه</div></div>'
+    + '<div class="row-v"><b>‹</b></div></div></div>';
+  var h = rateCard + unitCard + trendCard;
   var mom = d.mom || [];
   if (mom.length) {
     h += '<div class="card" style="margin-top:0"><div class="card-h"><div class="card-t">مقارنة شهر بشهر</div><div class="card-s">آخر ' + mom.length + ' شهور</div></div>'
