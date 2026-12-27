@@ -566,7 +566,7 @@ function screenDash() {
 
   h += '<div class="grid2">'
     + kpi('الربح الصافي', egp2(s.netProfit), 'ج.م',
-        s.netProfitMonthLabel ? ('صافي ' + s.netProfitMonthLabel + ' · ق ر − مصروفات التشغيل') : (s.netWhy || 'مش متاح لسه'),
+        s.netProfitMonthLabel ? ('صافي ' + s.netProfitMonthLabel + ' · ' + (s.netProfitBasis || 'ق ر − مصروفات التشغيل')) : (s.netWhy || 'مش متاح لسه'),
         I.trend, 'teal')
     + kpi('قيمة المخزون', egp2(s.stockValue), 'ج.م', 'بسعر التكلفة', I.box, '')
     + kpi('رصيد الخزنة', egp2(s.cashBalance), 'ج.م', 'آخر حركة', I.coins, 'teal')
