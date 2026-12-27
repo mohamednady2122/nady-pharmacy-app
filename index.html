@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '4.7 — 2026-12-27';
+var APP_VERSION = '4.8 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -417,7 +417,7 @@ function hero(loading) {
     + '<div class="brand"><div class="logo-pill"><img src="' + LOGO_MARK + '" alt=""></div>'
     + '<div><div class="brand-name">صيدلية نادي</div><div class="brand-sub">' + (d.generatedAt ? 'آخر تحديث ' + esc(d.generatedAt) : 'لوحة متابعة الأرقام') + '</div></div></div>'
     + '<button class="icon-btn" onclick="refresh()" aria-label="تحديث">' + I.refresh + '</button>'
-    + '</div><div class="hero-main"><div class="hero-label">' + (s.monthLabel ? 'مبيعات ' + esc(s.monthLabel) : 'مبيعات الشهر') + '</div>'
+    + '</div><div class="hero-main"><div class="hero-label">' + (s.monthLabel ? 'صافي مبيعات ' + esc(s.monthLabel) : 'صافي مبيعات الشهر') + '</div>'
     + val
     + '<div class="hero-delta">' + (loading ? '' : deltaChip(s.salesDeltaPct, 'مقارنة بالشهر السابق')) + '</div>'
     + '</div></div>';
@@ -1023,10 +1023,11 @@ function screenBudget() {
   h += '<div class="card"><div class="card-h"><div class="card-t">١. المبيعات</div><div class="card-s">' + esc(m.label) + '</div></div>'
     + bSplitLine('إجمالي المبيعات', m.gross, 'اللي اتقال على الكاشير')
     + bSplitLine('مرتجعات', m.returns === null ? null : -m.returns, 'بترجع البيع وتكلفته مع بعض')
-    + bSplitLine('خصومات', m.discounts === null ? null : -m.discounts, 'خصم على الفاتورة بيقلل البيع')
+    + bSplitLine('خصومات أصناف', m.discounts === null ? null : -m.discounts, 'خصم على بنود الفاتورة')
+    + bSplitLine('خصم بنسبة على الفاتورة', m.discPct === null || m.discPct === undefined ? null : -m.discPct, 'نسبة خصم على إجمالي الفاتورة')
     + '<div style="display:flex;justify-content:space-between;padding:10px 0;border-top:2px solid var(--line);margin-top:4px">'
     + '<div style="font-size:13px;font-weight:800">صافي المبيعات</div><div style="font-weight:800">' + (m.sales === null ? '—' : egp(m.sales) + ' <small>ج.م</small>') + '</div></div>'
-    + '<div class="card-s" style="margin:6px 0 2px;line-height:1.8">كل الحساب بعد كده — التقسيم وحركة المخزون والجسر — على صافي المبيعات، لأن «ق ر» نفسه محسوب على الصافي.</div>'
+    + '<div class="card-s" style="margin:6px 0 2px;line-height:1.8">صافي المبيعات هو «ق.الصافى» بتاع كل فاتورة زي ما هو في ملف e-Stock — نفس الأساس اللي «ق ر» بيتحسب عليه. كل الحساب بعد كده عليه.</div>'
     + bSplitLine('نقدي بدون اسم', m.anon, 'مبيعات كاش لعملاء مش مسجلين')
     + bSplitLine('عملاء بالاسم', m.named, 'منهم آجل ' + egp(m.creditNamed || 0) + ' ج.م')
     + bSplitLine('على أسمائك', m.self, 'مشترياتك وسحبك الشخصي — مش عملاء ومش مستحقات')
