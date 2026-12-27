@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '4.6 — 2026-12-27';
+var APP_VERSION = '4.7 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1021,11 +1021,16 @@ function screenBudget() {
 
   // 1. المبيعات
   h += '<div class="card"><div class="card-h"><div class="card-t">١. المبيعات</div><div class="card-s">' + esc(m.label) + '</div></div>'
+    + bSplitLine('إجمالي المبيعات', m.gross, 'اللي اتقال على الكاشير')
+    + bSplitLine('مرتجعات', m.returns === null ? null : -m.returns, 'بترجع البيع وتكلفته مع بعض')
+    + bSplitLine('خصومات', m.discounts === null ? null : -m.discounts, 'خصم على الفاتورة بيقلل البيع')
+    + '<div style="display:flex;justify-content:space-between;padding:10px 0;border-top:2px solid var(--line);margin-top:4px">'
+    + '<div style="font-size:13px;font-weight:800">صافي المبيعات</div><div style="font-weight:800">' + (m.sales === null ? '—' : egp(m.sales) + ' <small>ج.م</small>') + '</div></div>'
+    + '<div class="card-s" style="margin:6px 0 2px;line-height:1.8">كل الحساب بعد كده — التقسيم وحركة المخزون والجسر — على صافي المبيعات، لأن «ق ر» نفسه محسوب على الصافي.</div>'
     + bSplitLine('نقدي بدون اسم', m.anon, 'مبيعات كاش لعملاء مش مسجلين')
     + bSplitLine('عملاء بالاسم', m.named, 'منهم آجل ' + egp(m.creditNamed || 0) + ' ج.م')
     + bSplitLine('على أسمائك', m.self, 'مشترياتك وسحبك الشخصي — مش عملاء ومش مستحقات')
-    + '<div style="display:flex;justify-content:space-between;padding:10px 0;border-top:2px solid var(--line);margin-top:4px">'
-    + '<div style="font-size:13px;font-weight:800">إجمالي المبيعات</div><div style="font-weight:800">' + (m.sales === null ? '—' : egp(m.sales) + ' <small>ج.م</small>') + '</div></div>'
+    + '<div class="card-s" style="margin-top:6px">التلاتة بيتجمعوا على صافي المبيعات اللي فوق.</div>'
     + '</div>';
 
   // 2. الربح
@@ -1078,13 +1083,14 @@ function screenBudget() {
   // المقارنة
   h += '<div class="card"><div class="card-h"><div class="card-t">مقارنة الشهور</div><div class="card-s">فبراير — ديسمبر ٢٠٢٦</div></div>'
     + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px">'
-    + '<tr style="color:var(--muted)"><th style="text-align:right;padding:6px 4px">الشهر</th><th>المبيعات</th><th>ق ر</th><th>الهامش</th><th>مصاريف</th><th>صافي الربح</th><th>تغير الكاش</th><th>الفرق</th><th>النمو</th></tr>'
+    + '<tr style="color:var(--muted)"><th style="text-align:right;padding:6px 4px">الشهر</th><th>إجمالي</th><th>صافي</th><th>ق ر</th><th>الهامش</th><th>مصاريف</th><th>صافي الربح</th><th>تغير الكاش</th><th>الفرق</th><th>النمو</th></tr>'
     + rows.map(function (r) {
         var g = (r.salesChangePct === null || r.salesChangePct === undefined) ? '—'
           : (r.salesChangePct >= 0 ? '+' : '') + nf(r.salesChangePct, 1) + '%';
         var gc = (r.salesChangePct === null || r.salesChangePct === undefined) ? 'var(--muted)' : (r.salesChangePct >= 0 ? 'var(--ok)' : 'var(--bad)');
         function cell(v, money) { return v === null || v === undefined ? '—' : (money ? egp(v) : nf(v, 1) + '%'); }
         return '<tr style="border-top:1px solid var(--line)"><td style="text-align:right;padding:6px 4px">' + esc(shortMonth(r.month)) + '</td>'
+          + '<td style="text-align:center">' + cell(r.gross, true) + '</td>'
           + '<td style="text-align:center">' + cell(r.sales, true) + '</td>'
           + '<td style="text-align:center">' + cell(r.qr, true) + '</td>'
           + '<td style="text-align:center">' + cell(r.marginPct) + '</td>'
