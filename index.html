@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '4.9 — 2026-12-27';
+var APP_VERSION = '5.0 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1050,12 +1050,7 @@ function screenBudget() {
     + bRow('+ حركة فرست', m.suppIncrease, 'اللي عليك لفرست زاد ولا قل — مستني كشف فرست')
     + bRow('− سحب بضاعة', m.goodsDraw, 'بضاعة أخدتها لنفسك — من ملف المبيعات تحت اسم «د/ محمد نادي»')
     + bRow('− سحب كاش', m.cashDraw, 'الفلوس اللي سحبتها كاش — رقم بيدخله هو')
-    + (m.ledgerOut === null || m.ledgerOut === undefined
-        ? '<div class="card-s" style="margin-top:6px;line-height:1.8;color:var(--warn)">دفتر «حساب د محمد» مفيهوش حركة في الشهر ده — السحب منه «غير مسجل»، ومش بيتحسب صفر.</div>'
-        : '<div class="card-s" style="margin-top:6px;line-height:1.8">دفتر «حساب د محمد» فيه ' + nf(m.ledgerRows) + ' سطر «عليه» في الشهر ده — دي جزئية ومش كلها سحب (فيه منها مدفوعات شغل)، ومجموعها مش مطابق لإجمالي هو قاله، فمش داخلة في الحساب فوق ومستنية تأكيده.</div>'
-          + ((m.ledgerUnexplained && m.ledgerUnexplained.length)
-              ? '<div class="card-s" style="line-height:1.8;color:var(--warn)">سطور ملهاش تفاصيل: ' + m.ledgerUnexplained.map(function (u) { return egp(u.amount); }).join(' · ') + ' ج.م — سايبينها غير مفسرة.</div>' : ''))
-    + bRow('= التغير في الكاش', m.cashChange, 'مجموع البنود اللي فوق')
++ bRow('= التغير في الكاش', m.cashChange, 'مجموع البنود اللي فوق')
     + '</div>';
 
   // 4. الخزنة
@@ -1074,8 +1069,21 @@ function screenBudget() {
         ? '<div class="card-s" style="margin-top:8px;line-height:1.8;color:var(--bad)">الفرق ده مش خطأ حسابي: معناه فيه فلوس دخلت أو خرجت من غير ما تتسجل في الشهر ده.</div>' : '')
     + '</div>';
 
+  // دفتر حسابه — سنة كاملة، بره أعمدة الشهور
+  var dw = (APP.data && APP.data.drawings) || null;
+  if (dw && dw.rows) {
+    h += '<div class="card"><div class="card-h"><div class="card-t">دفتر «حساب د محمد» — السنة كلها</div><div class="card-s">مش بيتقري شهر بشهر</div></div>'
+      + '<div class="card-s" style="line-height:1.9">الدفتر فيه ' + nf(dw.rows) + ' حركة للسنة، منها ' + nf(dw.dated) + ' بس بتاريخ. الباقي من غير تاريخ، وملصقات الشهور في الدفتر نفسها غلط (نوفمبر وديسمبر مكتوبين «يناير»). عشان كده مفيش سطر من الدفتر بينسب لشهر، والشهور فوق مش بتاخد منه حاجة.</div>'
+      + bRow('له (إجمالي السنة)', dw.inn, 'منها ' + egp(dw.opening || 0) + ' ج.م رصيد افتتاحي')
+      + bRow('عليه (إجمالي السنة)', dw.out, 'ده إجمالي عمود «عليه» في الدفتر — مش مسحوباته')
+      + '<div class="card-s" style="margin-top:8px;line-height:1.9">إجمالي «عليه» متصنّف على كلام «تفاصيل»: مصاريف شخصية ' + egp(dw.personal) + ' ج.م في ' + nf(dw.personalN) + ' سطر · مدفوعات شغل ' + egp(dw.business) + ' ج.م في ' + nf(dw.businessN) + ' سطر · تفاصيل مش واضحة ' + egp(dw.other) + ' ج.م في ' + nf(dw.otherN) + ' سطر · بدون تفاصيل ' + egp(dw.unexplainedTotal) + ' ج.م في ' + nf((dw.unexplained || []).length) + ' سطر.</div>'
+      + ((dw.unexplained && dw.unexplained.length) ? '<div class="card-s" style="line-height:1.8;color:var(--warn)">السطور اللي ملهاش تفاصيل سايبينها غير مفسرة: ' + dw.unexplained.slice(0, 12).map(function (u) { return egp(u.amount); }).join(' · ') + ' ج.م.</div>' : '')
+      + '<div class="card-s" style="margin-top:8px;line-height:1.9;color:var(--warn)">الرقم الوحيد للسحب الشهري اللي بيدخل الحساب هو «سحب كاش» اللي بيدخله هو بنفسه. الدفتر هنا للعرض بس.</div>'
+      + '</div>';
+  }
+
   // مدخلات الشهر
-  h += '<div class="card"><div class="card-h"><div class="card-t">أرقام الشهر اللي بيدخلها</div><div class="card-s">٣ أرقام بس</div></div>'
+  h += '<div class="card"><div class="card-h"><div class="card-t">أرقام الشهر اللي بيدخلها</div><div class="card-s">٤ أرقام بس</div></div>'
     + '<div class="up-row up-head" style="grid-template-columns:1fr 1fr 1fr 1fr 1fr"><div>الشهر</div><div>ق ر</div><div>فرست</div><div>الخزنة</div><div>سحب كاش</div></div>'
     + '<div class="up-row" style="grid-template-columns:1fr 1fr 1fr 1fr 1fr">'
     + '<div>' + esc(shortMonth(m.month)) + '</div>'
