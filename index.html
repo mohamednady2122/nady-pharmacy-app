@@ -1655,9 +1655,10 @@ function unitItemCard(it) {
     h += '<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">'
       + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
       + '<div style="flex:1 1 auto;font-size:12px;font-weight:800">' + esc(p.unit) + ' — ' + nf(p.qty) + '</div>'
-      + '<input id="' + id + '" inputmode="decimal" value="' + (known ? p.factor : '') + '" placeholder="معامل" '
-      + 'style="width:74px;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px;text-align:center">'
-      + '<button class="mchip" onclick="ufSave(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">حفظ</button>'
+      + (p.unit === 'علبة' ? ''
+          : ('<input id="' + id + '" inputmode="decimal" value="' + (known ? p.factor : '') + '" placeholder="معامل" '
+             + 'style="width:74px;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px;text-align:center">'
+             + '<button class="mchip" onclick="ufSave(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">حفظ</button>'))
       + '</div>'
       + '<div style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.8">'
       + (p.unit === 'علبة' ? 'العلبة هي الأساس — معاملها ١ ومش بيتغير'
