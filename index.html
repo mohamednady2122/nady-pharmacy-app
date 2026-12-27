@@ -1052,7 +1052,7 @@ function screenBudget() {
     + bRow('− سحب كاش', m.cashDraw, 'الفلوس اللي سحبتها كاش — رقم بيدخله هو')
     + (m.ledgerOut === null || m.ledgerOut === undefined
         ? '<div class="card-s" style="margin-top:6px;line-height:1.8;color:var(--warn)">دفتر «حساب د محمد» مفيهوش حركة في الشهر ده — السحب منه «غير مسجل»، ومش بيتحسب صفر.</div>'
-        : '<div class="card-s" style="margin-top:6px;line-height:1.8">دفتر «حساب د محمد» فيه حركة «عليه» بـ ' + egp(m.ledgerOut) + ' ج.م في ' + nf(m.ledgerRows) + ' سطر — دي جزئية ومش كلها سحب (فيه منها مدفوعات شغل)، فمش داخلة في الحساب فوق.</div>'
+        : '<div class="card-s" style="margin-top:6px;line-height:1.8">دفتر «حساب د محمد» فيه ' + nf(m.ledgerRows) + ' سطر «عليه» في الشهر ده — دي جزئية ومش كلها سحب (فيه منها مدفوعات شغل)، ومجموعها مش مطابق لإجمالي هو قاله، فمش داخلة في الحساب فوق ومستنية تأكيده.</div>'
           + ((m.ledgerUnexplained && m.ledgerUnexplained.length)
               ? '<div class="card-s" style="line-height:1.8;color:var(--warn)">سطور ملهاش تفاصيل: ' + m.ledgerUnexplained.map(function (u) { return egp(u.amount); }).join(' · ') + ' ج.م — سايبينها غير مفسرة.</div>' : ''))
     + bRow('= التغير في الكاش', m.cashChange, 'مجموع البنود اللي فوق')
