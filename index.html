@@ -1226,9 +1226,7 @@ function screenBudget() {
       + '<div class="card-s">الربح − تغير المخزون − تغير العملاء + تغير فرست − تغير الخزنة. أرقام مؤقتة</div></div>'
       + ((d.budget3 && d.budget3.drawerGaps && d.budget3.drawerGaps.length)
           ? '<div style="background:#FFF8E8;border:1px solid #F2C36B;border-radius:10px;padding:9px 11px;font-size:11.5px;line-height:1.85;color:#6B4E00;margin-bottom:8px">'
-            + '<b>الخزنة مش مسجلة في:</b> ' + d.budget3.drawerGaps.map(function (g) {
-                return esc(g.label) + (g.fromTxt ? ' (من ' + esc(g.fromTxt) + ')' : '');
-              }).join(' · ') + '</div>'
+            + '<b>الخزنة مش مسجلة في:</b> ' + esc(d.budget3.drawerGapsNote || '') + '</div>'
           : '')
       + rt.map(function (x) {
           return '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.label) + (x.kind === 'pair' ? ' (فترة واحدة)' : '') + '</div>'
