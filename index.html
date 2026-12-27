@@ -1599,7 +1599,8 @@ function unitsLoad(reset) {
   var u = APP.units;
   if (!u) return;
   if (reset) { u.items = []; u.offset = 0; u.done = false; u.matched = 0; }
-  if (u.busy || u.done) return;
+  if (u.busy) { if (reset) u.pending = true; return; }
+  if (u.done && !reset) return;
   u.busy = true;
   var box = document.getElementById('unitList');
   if (box && !u.items.length) box.innerHTML = '<div class="card"><div class="card-s">بيدوّر…</div></div>';
@@ -1611,6 +1612,7 @@ function unitsLoad(reset) {
       var b1 = document.getElementById('unitList');
       if (b1) b1.innerHTML = '<div class="card"><div class="card-s" style="color:var(--bad)">'
         + esc((d && d.error) || 'مقدرتش أجيب القائمة دلوقتي') + '</div></div>';
+      if (u.pending) { u.pending = false; unitsLoad(true); }
       return;
     }
     u.totals = d.totals || u.totals;
@@ -1622,6 +1624,7 @@ function unitsLoad(reset) {
     var sumEl = document.getElementById('unitSum');
     if (sumEl) sumEl.textContent = unitSumText(u.totals);
     unitsRender();
+    if (u.pending) { u.pending = false; unitsLoad(true); }
   });
 }
 
