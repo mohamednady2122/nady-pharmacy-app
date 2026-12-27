@@ -1028,9 +1028,13 @@ function bCause(m) {
 
 function bHero(m) {
   var miss = (m.missing || []).filter(function (x) { return x !== 'مخزون آخر الشهر اللي قبله'; });
-  var sent = !m.complete
-    ? ('الشهر مش مكتمل — ناقص: ' + (miss.length ? miss.join(' · ') : 'بيانات') + '.')
-    : (bCause(m) || 'الربح والكاش متطابقين.');
+  /* حاجتين مختلفتين: الشهر نفسه لسه ماكتملش (الملف لآخر فاتورة)،
+     والميزانية ناقصة مدخلات. مينفعش يتقالوا في سطر واحد. */
+  var sent = [];
+  if (m.partial) sent.push('الشهر لسه ماكتملش — الملف لآخر فاتورة مسجّلة.');
+  if (!m.complete) sent.push('الميزانية ناقصة مدخلات: ' + (miss.length ? miss.join(' · ') : 'بيانات') + '.');
+  if (!sent.length) sent.push(bCause(m) || 'الربح والكاش متطابقين.');
+  sent = sent.join(' ');
   function cell(lbl, val) {
     return '<div style="text-align:center">'
       + '<div style="font-size:11px;opacity:.8;font-weight:700">' + esc(lbl) + '</div>'
@@ -1043,8 +1047,11 @@ function bHero(m) {
     + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:14px">'
     + cell('كسبت كام', m.netProfit)
     + cell('معاك كام', m.cashClose)
-    + cell('الفرق بينهم', m.gapProfitCash)
+    + cell('راح في المخزون والمديونيات', m.gapProfitCash)
     + '</div>'
+    + (m.cashOpen === null || m.cashClose === null ? ''
+        : '<div style="margin-top:8px;font-size:11px;opacity:.85;text-align:center">الخزنة من '
+          + egp(m.cashOpen) + ' إلى ' + egp(m.cashClose) + ' — الفرق = صافي الربح + حركة فرست − حركة الخزنة</div>')
     + '<div style="margin-top:12px;font-size:11.5px;line-height:1.85;opacity:.92">' + esc(sent) + '</div>'
     + '</div>';
 }
