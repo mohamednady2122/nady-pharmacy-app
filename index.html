@@ -569,7 +569,8 @@ function screenDash() {
         s.netProfitMonthLabel ? ('صافي ' + s.netProfitMonthLabel + ' · ' + (s.netProfitBasis || 'ق ر − مصروفات التشغيل')) : (s.netWhy || 'مش متاح لسه'),
         I.trend, 'teal')
     + kpi('قيمة المخزون', egp2(s.stockValue), 'ج.م', 'بسعر التكلفة', I.box, '')
-    + kpi('رصيد الخزنة', egp2(s.cashBalance), 'ج.م', 'آخر حركة', I.coins, 'teal')
+    + kpi('رصيد الخزنة', egp2(s.cashBalance), 'ج.م',
+        s.cashSource === 'sheet' ? ('مقروء ' + (s.cashReadAt || '')) : 'آخر حركة', I.coins, 'teal')
     + kpi('أصناف متحركة', nf(d.movingItems || c.items || 0), 'صنف', (d.monthly && d.monthly.length ? 'من ' + nf(c.importedItems || d.movingItems || 0) + ' صنف مستورد · ' + d.monthly.length + ' شهر' : 'لا يوجد تحليل بعد'), I.items, '')
     + '</div>';
 
@@ -1047,11 +1048,16 @@ function bHero(m) {
     + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:14px">'
     + cell('كسبت كام', m.netProfit)
     + cell('معاك كام', m.cashClose)
-    + cell('راح في المخزون والمديونيات', m.gapProfitCash)
+    + cell('راح في المخزون والمديونيات', m.combined)
     + '</div>'
     + (m.cashOpen === null || m.cashClose === null ? ''
         : '<div style="margin-top:8px;font-size:11px;opacity:.85;text-align:center">الخزنة من '
-          + egp(m.cashOpen) + ' إلى ' + egp(m.cashClose) + ' — الفرق = صافي الربح + حركة فرست − حركة الخزنة</div>')
+          + egp(m.cashOpen) + ' إلى ' + egp(m.cashClose) + '</div>')
+    + (m.suppDelta === null
+        ? '<div style="margin-top:6px;font-size:11px;opacity:.85;text-align:center">حركة فرست مش مسجّلة للشهر ده — الجسر ناقص</div>'
+        : '<div style="margin-top:6px;font-size:11px;opacity:.85;text-align:center">صافي الربح '
+          + egp(m.netProfit) + ' + حركة فرست ' + egp(m.suppDelta) + ' − حركة الخزنة '
+          + egp(m.cashChange) + ' = ' + egp(m.combined) + '</div>')
     + '<div style="margin-top:12px;font-size:11.5px;line-height:1.85;opacity:.92">' + esc(sent) + '</div>'
     + '</div>';
 }
@@ -1100,8 +1106,6 @@ function screenBudget() {
   var lg = b3.ledger || null;
 
   var h = bHero(m);
-  if (m.partial) h += '<div class="card" style="border-right:3px solid var(--warn);font-size:12px;line-height:1.7">'
-    + 'الشهر ده لسه مكتملش — الملف لآخر فاتورة مسجّلة، والأرقام هتزيد لما الشهر يخلص.</div>';
   if (m.opexLow) h += '<div class="card" style="border-right:3px solid var(--warn);font-size:12px;line-height:1.7">'
     + 'مصروفات الشهر أقل من نص باقي الشهور — ممكن تكون ناقصة، وده بيخلي الربح يبان أعلى.</div>';
   if (m.reportBoundary) h += '<div class="card" style="border-right:3px solid var(--warn);font-size:12px;line-height:1.7">'
