@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '4.8 — 2026-12-27';
+var APP_VERSION = '4.9 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1048,7 +1048,13 @@ function screenBudget() {
     + bRow('− زيادة العملاء', m.recvIncrease, 'مبيعات آجلة لسه ما اتحصّلتش — رصيد العملاء ' + (m.recvBalance === null ? '—' : egp(m.recvBalance)))
     + bRow('− زيادة المخزون', m.stockIncrease, 'المشتريات − (المبيعات − ق ر) — بضاعة اتحولت لكاش أو العكس')
     + bRow('+ حركة فرست', m.suppIncrease, 'اللي عليك لفرست زاد ولا قل — مستني كشف فرست')
-    + bRow('− السحب', m.drawings, 'اللي سحبته لنفسك — مش مصروف')
+    + bRow('− سحب بضاعة', m.goodsDraw, 'بضاعة أخدتها لنفسك — من ملف المبيعات تحت اسم «د/ محمد نادي»')
+    + bRow('− سحب كاش', m.cashDraw, 'الفلوس اللي سحبتها كاش — رقم بيدخله هو')
+    + (m.ledgerOut === null || m.ledgerOut === undefined
+        ? '<div class="card-s" style="margin-top:6px;line-height:1.8;color:var(--warn)">دفتر «حساب د محمد» مفيهوش حركة في الشهر ده — السحب منه «غير مسجل»، ومش بيتحسب صفر.</div>'
+        : '<div class="card-s" style="margin-top:6px;line-height:1.8">دفتر «حساب د محمد» فيه حركة «عليه» بـ ' + egp(m.ledgerOut) + ' ج.م في ' + nf(m.ledgerRows) + ' سطر — دي جزئية ومش كلها سحب (فيه منها مدفوعات شغل)، فمش داخلة في الحساب فوق.</div>'
+          + ((m.ledgerUnexplained && m.ledgerUnexplained.length)
+              ? '<div class="card-s" style="line-height:1.8;color:var(--warn)">سطور ملهاش تفاصيل: ' + m.ledgerUnexplained.map(function (u) { return egp(u.amount); }).join(' · ') + ' ج.م — سايبينها غير مفسرة.</div>' : ''))
     + bRow('= التغير في الكاش', m.cashChange, 'مجموع البنود اللي فوق')
     + '</div>';
 
@@ -1070,12 +1076,13 @@ function screenBudget() {
 
   // مدخلات الشهر
   h += '<div class="card"><div class="card-h"><div class="card-t">أرقام الشهر اللي بيدخلها</div><div class="card-s">٣ أرقام بس</div></div>'
-    + '<div class="up-row up-head" style="grid-template-columns:1.2fr 1fr 1fr 1fr"><div>الشهر</div><div>ق ر</div><div>فرست آخر الشهر</div><div>الخزنة آخر الشهر</div></div>'
-    + '<div class="up-row" style="grid-template-columns:1.2fr 1fr 1fr 1fr">'
+    + '<div class="up-row up-head" style="grid-template-columns:1fr 1fr 1fr 1fr 1fr"><div>الشهر</div><div>ق ر</div><div>فرست</div><div>الخزنة</div><div>سحب كاش</div></div>'
+    + '<div class="up-row" style="grid-template-columns:1fr 1fr 1fr 1fr 1fr">'
     + '<div>' + esc(shortMonth(m.month)) + '</div>'
     + '<div><input id="inQR" inputmode="decimal" value="' + (m.qr === null ? '' : m.qr) + '" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px"></div>'
     + '<div><input id="inFirst" inputmode="decimal" value="' + (m.suppBalance === null ? '' : m.suppBalance) + '" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px"></div>'
     + '<div><input id="inCash" inputmode="decimal" value="' + (m.actualCash === null ? '' : m.actualCash) + '" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px"></div>'
+    + '<div><input id="inDraw" inputmode="decimal" value="' + (m.cashDraw === null || m.cashDraw === undefined ? '' : m.cashDraw) + '" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px"></div>'
     + '</div>'
     + '<button class="mchip" style="width:100%;margin-top:10px" onclick="saveInputs()">احفظ أرقام الشهر</button>'
     + '<div id="inMsg" class="card-s" style="margin-top:8px"></div>'
@@ -1114,12 +1121,13 @@ function screenBudget() {
 
 function saveInputs() {
   var m = APP.bMonth;
-  var qr = document.getElementById('inQR'), f = document.getElementById('inFirst'), c = document.getElementById('inCash');
+  var qr = document.getElementById('inQR'), f = document.getElementById('inFirst'), c = document.getElementById('inCash'), dr = document.getElementById('inDraw');
   var msg = document.getElementById('inMsg');
   if (!qr || !f || !c) return;
   if (msg) msg.textContent = 'بيتحفظ…';
   var body = { action: 'setInputs', month: m, qr: qr.value === '' ? null : Number(qr.value),
-               first: f.value === '' ? null : Number(f.value), cash: c.value === '' ? null : Number(c.value) };
+               first: f.value === '' ? null : Number(f.value), cash: c.value === '' ? null : Number(c.value),
+               cashDraw: (dr && dr.value !== '') ? Number(dr.value) : null };
   fetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
     .then(function (r) { return r.json(); })
     .then(function (d) {
