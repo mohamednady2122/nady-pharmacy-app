@@ -1546,6 +1546,11 @@ function rateItemHtml(d) {
 }
 
 /* ---------- تصحيح معامل التحويل ---------- */
+function fnum(v) {
+  if (v === null || v === undefined || v === '' || isNaN(v)) return '—';
+  return String(Math.round(Number(v) * 10000) / 10000);
+}
+
 function openUnits(f) {
   APP.screen = 'units';
   APP.units = { q: '', filter: f || 'all', sort: 'value', items: [], totals: null, matched: 0,
@@ -1650,7 +1655,7 @@ function unitItemCard(it) {
   var h = '<div class="card"><div class="card-h"><div class="card-t">' + esc(it.name || it.code) + '</div>'
     + '<div class="card-s" style="color:' + sevT[1] + ';font-weight:800">' + sevT[0] + '</div></div>'
     + '<div class="card-s">كود ' + esc(it.code || '—') + ' · القيمة ' + egp(it.value) + ' ج.م · '
-    + (it.boxes === null ? 'إجمالي العلب مش محسوب (فيه وحدة من غير معامل)' : nf(it.boxes) + ' علبة')
+    + (it.boxes === null ? 'إجمالي العلب مش محسوب (فيه وحدة من غير معامل)' : nf(it.boxes, 2) + ' علبة')
     + '</div>';
   it.parts.forEach(function (p, i) {
     var id = 'uf_' + it.code + '_' + i;
@@ -1669,10 +1674,10 @@ function unitItemCard(it) {
           : p.source === 'manual' ? 'مؤكد: كتبته بنفسك'
           : p.source === 'inferred' ? 'مستنتج من اسم الصنف — مش مؤكد'
           : 'ناقص: الوحدة دي من غير معامل')
-      + (known && p.unit !== 'علبة' ? ' · ' + nf(p.qty) + ' × ' + nf(p.factor) + ' = ' + nf(p.boxes) + ' علبة' : '')
+      + (known && p.unit !== 'علبة' ? ' · ' + nf(p.qty) + ' × ' + fnum(p.factor) + ' = ' + nf(p.boxes, 2) + ' علبة' : '')
       + '</div>'
       + (p.suggest ? '<div style="font-size:11px;margin-top:4px;line-height:1.8;color:var(--muted)">مقترح من الاسم (مش محسوب): '
-          + nf(p.suggest.factor) + ' — ' + esc(p.suggest.why)
+          + fnum(p.suggest.factor) + ' — ' + esc(p.suggest.why)
           + ' <button class="mchip" style="padding:2px 8px" onclick="ufUse(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\','
           + p.suggest.factor + ',\'' + esc(p.suggest.why) + '\')">اعتمده</button></div>' : '')
       + '</div>';
@@ -1699,7 +1704,7 @@ function ufSave(code, unit, inputId) {
   if (!isFinite(f) || f <= 0) { if (msg) msg.textContent = 'المعامل لازم يكون رقم أكبر من صفر'; return; }
   if (msg) msg.textContent = 'بيتحفظ…';
   ufPost({ action: 'setUnitFactor', code: code, unit: unit, factor: f }, function (d) {
-    if (msg) msg.textContent = 'اتحفظ: ' + unit + ' = ' + nf(d.factor) + ' علبة';
+    if (msg) msg.textContent = 'اتحفظ: ' + unit + ' = ' + fnum(d.factor) + ' علبة';
     APP.units.done = false;
     unitsLoad(true);
   }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
@@ -1720,7 +1725,7 @@ function ufUse(code, unit, factor, why) {
   if (msg) msg.textContent = 'بيتحفظ…';
   ufPost({ action: 'setUnitFactor', code: code, unit: unit, factor: factor, note: 'اعتمد المقترح من الاسم: ' + why },
     function (d) {
-      if (msg) msg.textContent = 'اتحفظ: ' + unit + ' = ' + nf(d.factor) + ' علبة';
+      if (msg) msg.textContent = 'اتحفظ: ' + unit + ' = ' + fnum(d.factor) + ' علبة';
       APP.units.done = false;
       unitsLoad(true);
     }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
