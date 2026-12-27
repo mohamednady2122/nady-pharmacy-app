@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '5.0 — 2026-12-27';
+var APP_VERSION = '5.1 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -439,6 +439,7 @@ function screenBody() {
   if (APP.screen === 'reports') return screenReports();
   if (APP.screen === 'imports') return screenImports();
   if (APP.screen === 'rate') return screenRate();
+  if (APP.screen === 'units') return screenUnits();
   return screenDash();
 }
 
@@ -588,6 +589,14 @@ function screenDash() {
     + (top.length ? '<button class="mchip" style="width:100%;margin-top:10px" onclick="gotoItems(\'' + top[0].month + '\')">شوف كل الأصناف</button>' : '')
     + '</div>';
 
+  var unD = d.units || null;
+  if (unD && unD.missing) {
+    h += '<div class="card" style="cursor:pointer;border-color:#F2C36B;background:#FFF8E8" onclick="openUnits(\'missing\')">'
+      + '<div class="row" style="border:0;padding:2px 0"><div class="row-main">'
+      + '<div class="row-t">' + nf(unD.missing) + ' صنف معامل تحويله ناقص</div>'
+      + '<div class="row-s">أصناف اتباعت بوحدة غير العلبة ومن غير معامل — كميتها مش داخلة في أي رقم بالعلبة. اضغط تصحّحه.</div></div>'
+      + '<div class="row-v"><b>‹</b></div></div></div>';
+  }
   h += '<div class="foot">صيدلية نادي · أرقام مباشرة من ملف الصيدلية</div>';
   h += '</div>';
   return h;
@@ -1152,7 +1161,15 @@ function screenReports() {
     + '<div class="row-s">دوّر بكود الصنف أو اسمه، وشوف الكمية ومرات البيع شهر بشهر وسنة بسنة</div></div>'
     + '<div class="row-v"><b>‹</b></div></div></div>';
   var d = APP.data;
-  var h = rateCard;
+  var un = d.units || null;
+  var unitCard = '<div class="card" style="margin-top:0;cursor:pointer" onclick="openUnits(' + ((un && un.missing) ? "'missing'" : "'all'") + ')">'
+    + '<div class="row" style="border:0;padding:2px 0"><div class="row-main">'
+    + '<div class="row-t">تصحيح معامل التحويل</div>'
+    + '<div class="row-s">' + (un && un.items
+        ? (nf(un.missing) + ' صنف معامله ناقص · ' + nf(un.inferred) + ' مستنتج · ' + nf(un.confirmed) + ' مؤكد')
+        : 'لسه مفيش أصناف اتباعت بوحدة غير العلبة') + '</div></div>'
+    + '<div class="row-v"><b>‹</b></div></div></div>';
+  var h = rateCard + unitCard;
   var mom = d.mom || [];
   if (mom.length) {
     h += '<div class="card" style="margin-top:0"><div class="card-h"><div class="card-t">مقارنة شهر بشهر</div><div class="card-s">آخر ' + mom.length + ' شهور</div></div>'
@@ -1526,6 +1543,172 @@ function rateItemHtml(d) {
         }).join('') + '</div>';
   }
   return h;
+}
+
+/* ---------- تصحيح معامل التحويل ---------- */
+function openUnits(f) {
+  APP.screen = 'units';
+  APP.units = { q: '', filter: f || 'all', sort: 'value', items: [], totals: null, matched: 0,
+                offset: 0, done: false, busy: false, note: '' };
+  render();
+  unitsLoad(true);
+}
+function unitsBack() { APP.screen = 'reports'; render(); }
+
+function unitSumText(t) {
+  if (!t || !t.items) return '';
+  return 'أصناف محتاجة معامل: ' + nf(t.items) + ' — منهم ' + nf(t.missing) + ' معاملهم ناقص، و'
+    + nf(t.inferred) + ' معاملهم مستنتج، و' + nf(t.confirmed) + ' مؤكد.';
+}
+
+function screenUnits() {
+  var u = APP.units || {};
+  var t = u.totals || null;
+  var h = '<div class="card" style="margin-top:0">'
+    + '<div class="card-h"><div class="card-t">تصحيح معامل التحويل</div>'
+    + '<button class="mchip" onclick="unitsBack()">رجوع</button></div>'
+    + '<div class="card-s" style="line-height:1.9">المعامل بيحوّل الوحدة اللي الصنف اتباع بيها لعلبة. '
+    + 'اللي جاي من اسم الصنف مكتوب عليه «مستنتج» ومش محسوب على إنه مؤكد. واللي مكتوب عليه «ناقص» معناه الوحدة دي من غير معامل، '
+    + 'وكميتها مش داخلة في أي رقم بالعلبة.</div>'
+    + '<div id="unitSum" class="card-s" style="margin-top:8px;line-height:1.9;font-weight:700">' + esc(unitSumText(t)) + '</div>'
+    + '<div class="search" style="margin-top:8px"><input id="unitq" value="' + esc(u.q || '') + '" placeholder="دوّر بكود أو اسم الصنف" '
+    + 'oninput="unitsTyped(this.value)" style="border:0;outline:0;flex:1;font-size:13px;background:transparent"></div>'
+    + '<div class="up-type">' + [['all', 'الكل'], ['missing', 'ناقص'], ['inferred', 'مستنتج'], ['confirmed', 'مؤكد']].map(function (f) {
+        return '<button class="' + ((u.filter || 'all') === f[0] ? 'on' : '') + '" onclick="unitsSetFilter(\'' + f[0] + '\')">' + f[1] + '</button>';
+      }).join('') + '</div>'
+    + '<div class="up-type">' + [['value', 'بالقيمة'], ['qty', 'بالكمية']].map(function (s2) {
+        return '<button class="' + ((u.sort || 'value') === s2[0] ? 'on' : '') + '" onclick="unitsSetSort(\'' + s2[0] + '\')">' + s2[1] + '</button>';
+      }).join('') + '</div>'
+    + '<div id="unitMsg" class="card-s" style="margin-top:8px"></div>'
+    + '</div>'
+    + '<div id="unitList"></div>';
+  return h;
+}
+
+function unitsSetFilter(f) { APP.units.filter = f; render(); unitsLoad(true); }
+function unitsSetSort(s2) { APP.units.sort = s2; render(); unitsLoad(true); }
+var unitsTimer = null;
+function unitsTyped(v) {
+  APP.units.q = v;
+  clearTimeout(unitsTimer);
+  unitsTimer = setTimeout(function () { unitsLoad(true); }, 350);
+}
+function unitsMore() { unitsLoad(false); }
+
+function unitsLoad(reset) {
+  var u = APP.units;
+  if (!u) return;
+  if (reset) { u.items = []; u.offset = 0; u.done = false; u.matched = 0; }
+  if (u.busy || u.done) return;
+  u.busy = true;
+  var box = document.getElementById('unitList');
+  if (box && !u.items.length) box.innerHTML = '<div class="card"><div class="card-s">بيدوّر…</div></div>';
+  var url = API_BASE + '?page=unitQueue&q=' + encodeURIComponent(u.q || '') + '&filter=' + encodeURIComponent(u.filter)
+          + '&sort=' + encodeURIComponent(u.sort) + '&offset=' + u.offset + '&limit=30';
+  jsonpGet(url, function (d) {
+    u.busy = false;
+    if (!d || !d.ok) {
+      var b1 = document.getElementById('unitList');
+      if (b1) b1.innerHTML = '<div class="card"><div class="card-s" style="color:var(--bad)">'
+        + esc((d && d.error) || 'مقدرتش أجيب القائمة دلوقتي') + '</div></div>';
+      return;
+    }
+    u.totals = d.totals || u.totals;
+    u.matched = d.matched || 0;
+    u.note = d.note || '';
+    u.items = u.items.concat(d.items || []);
+    u.offset = u.items.length;
+    u.done = (d.items || []).length < 30;
+    var sumEl = document.getElementById('unitSum');
+    if (sumEl) sumEl.textContent = unitSumText(u.totals);
+    unitsRender();
+  });
+}
+
+function unitsRender() {
+  var box = document.getElementById('unitList');
+  if (!box) return;
+  var u = APP.units;
+  if (!u.items.length) {
+    box.innerHTML = '<div class="card"><div class="card-s">' + esc(u.note || 'مفيش أصناف في الفلتر ده.') + '</div></div>';
+    return;
+  }
+  var h = '';
+  u.items.forEach(function (it) { h += unitItemCard(it); });
+  h += '<div class="card"><div class="card-s">بيظهر ' + nf(u.items.length) + ' من ' + nf(u.matched) + ' صنف في الفلتر ده</div>'
+    + (u.done ? '' : '<button class="mchip" style="width:100%;margin-top:8px" onclick="unitsMore()">شوف الباقي</button>')
+    + '</div>';
+  box.innerHTML = h;
+}
+
+function unitItemCard(it) {
+  var sevT = it.severity === 'missing' ? ['التحويل ناقص', 'var(--bad)']
+           : it.severity === 'inferred' ? ['مستنتج — مش مؤكد', 'var(--warn)'] : ['مؤكد', 'var(--ok)'];
+  var h = '<div class="card"><div class="card-h"><div class="card-t">' + esc(it.name || it.code) + '</div>'
+    + '<div class="card-s" style="color:' + sevT[1] + ';font-weight:800">' + sevT[0] + '</div></div>'
+    + '<div class="card-s">كود ' + esc(it.code || '—') + ' · القيمة ' + egp(it.value) + ' ج.م · '
+    + (it.boxes === null ? 'إجمالي العلب مش محسوب (فيه وحدة من غير معامل)' : nf(it.boxes) + ' علبة')
+    + '</div>';
+  it.parts.forEach(function (p, i) {
+    var id = 'uf_' + it.code + '_' + i;
+    var known = p.factor !== null && p.factor !== undefined;
+    h += '<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">'
+      + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
+      + '<div style="flex:1 1 auto;font-size:12px;font-weight:800">' + esc(p.unit) + ' — ' + nf(p.qty) + '</div>'
+      + '<input id="' + id + '" inputmode="decimal" value="' + (known ? p.factor : '') + '" placeholder="معامل" '
+      + 'style="width:74px;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px;text-align:center">'
+      + '<button class="mchip" onclick="ufSave(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">حفظ</button>'
+      + '</div>'
+      + '<div style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.8">'
+      + (p.unit === 'علبة' ? 'العلبة هي الأساس — معاملها ١ ومش بيتغير'
+          : p.source === 'manual' ? 'مؤكد: كتبته بنفسك'
+          : p.source === 'inferred' ? 'مستنتج من اسم الصنف — مش مؤكد'
+          : 'ناقص: الوحدة دي من غير معامل')
+      + (known && p.unit !== 'علبة' ? ' · ' + nf(p.qty) + ' × ' + nf(p.factor) + ' = ' + nf(p.boxes) + ' علبة' : '')
+      + '</div>'
+      + (p.suggest ? '<div style="font-size:11px;margin-top:4px;line-height:1.8;color:var(--muted)">مقترح من الاسم (مش محسوب): '
+          + nf(p.suggest.factor) + ' — ' + esc(p.suggest.why)
+          + ' <button class="mchip" style="padding:2px 8px" onclick="ufUse(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\','
+          + p.suggest.factor + ',\'' + esc(p.suggest.why) + '\')">اعتمده</button></div>' : '')
+      + '</div>';
+  });
+  return h + '</div>';
+}
+
+function ufPost(body, onOk, onErr) {
+  fetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d && d.ok) onOk(d);
+      else onErr((d && d.error) || 'مقدرتش أحفظ');
+    })
+    .catch(function (e) { onErr(e.message || 'مقدرتش أحفظ'); });
+}
+
+function ufSave(code, unit, inputId) {
+  var el = document.getElementById(inputId);
+  var msg = document.getElementById('unitMsg');
+  var v = el ? String(el.value).trim() : '';
+  if (v === '') { if (msg) msg.textContent = 'اكتب المعامل الأول'; return; }
+  var f = Number(v.replace(/[^\d.]/g, ''));
+  if (!isFinite(f) || f <= 0) { if (msg) msg.textContent = 'المعامل لازم يكون رقم أكبر من صفر'; return; }
+  if (msg) msg.textContent = 'بيتحفظ…';
+  ufPost({ action: 'setUnitFactor', code: code, unit: unit, factor: f }, function (d) {
+    if (msg) msg.textContent = 'اتحفظ: ' + unit + ' = ' + nf(d.factor) + ' علبة';
+    APP.units.done = false;
+    unitsLoad(true);
+  }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
+}
+
+function ufUse(code, unit, factor, why) {
+  var msg = document.getElementById('unitMsg');
+  if (msg) msg.textContent = 'بيتحفظ…';
+  ufPost({ action: 'setUnitFactor', code: code, unit: unit, factor: factor, note: 'اعتمد المقترح من الاسم: ' + why },
+    function (d) {
+      if (msg) msg.textContent = 'اتحفظ: ' + unit + ' = ' + nf(d.factor) + ' علبة';
+      APP.units.done = false;
+      unitsLoad(true);
+    }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
 }
 
 /* ---------- boot ---------- */
