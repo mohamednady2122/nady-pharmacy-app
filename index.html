@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '4.5 — 2026-12-27';
+var APP_VERSION = '4.6 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -997,7 +997,7 @@ function budgetReads(rows) {
 
 function screenBudget() {
   var d = APP.data || {};
-  var rows = d.budget2 || [];
+  var rows = (d.budget2 || []).filter(function (r) { return r.sales !== null && r.sales !== undefined; });
   if (!rows.length) return emptyCard('الميزانيه مش جاهزة', 'محتاجة استيراد المبيعات وتبويب المصروفات.');
 
   var months = rows.map(function (r) { return r.month; });
