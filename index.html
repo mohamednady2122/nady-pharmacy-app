@@ -129,6 +129,7 @@ img{display:block}
 .search input{border:0;outline:0;flex:1;font-size:14px;font-family:inherit;background:transparent;color:var(--ink)}
 .months{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-padding-inline:8px;mask-image:linear-gradient(to left,#000 72%,rgba(0,0,0,0) 100%);-webkit-mask-image:linear-gradient(to left,#000 72%,rgba(0,0,0,0) 100%)}
 .months::-webkit-scrollbar{display:none}
+.mchip.est{border-color:#d9a300;color:#8a6a00}
 .mchip{flex:0 0 auto;padding:6px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--muted)}
 .mchip.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .mchips{display:flex;gap:8px;overflow-x:auto;padding:12px 2px 0;margin:0 0 4px;scrollbar-width:none}
@@ -1092,8 +1093,16 @@ function screenBudget() {
   var lg = b3.ledger || null;
 
   var h = bHero(m);
+  if (m.partial) h += '<div class="card" style="border-right:3px solid var(--warn);font-size:12px;line-height:1.7">'
+    + 'الشهر ده لسه مكتملش — الملف لآخر فاتورة مسجّلة، والأرقام هتزيد لما الشهر يخلص.</div>';
+  if (m.opexLow) h += '<div class="card" style="border-right:3px solid var(--warn);font-size:12px;line-height:1.7">'
+    + 'مصروفات الشهر أقل من نص باقي الشهور — ممكن تكون ناقصة، وده بيخلي الربح يبان أعلى.</div>';
+  var srcOf = {};
+  rows.forEach(function (r) { srcOf[r.month] = (r.cogsSource === 'report') ? 'actual' : 'est'; });
   h += '<div class="months">' + months.slice().reverse().map(function (k) {
-    return '<button class="mchip' + (k === m.month ? ' on' : '') + '" onclick="pickBMonth(\'' + k + '\')">' + esc(shortMonth(k)) + '</button>';
+    var est = srcOf[k] === 'est';
+    return '<button class="mchip' + (k === m.month ? ' on' : '') + (est ? ' est' : '') + '" onclick="pickBMonth(\'' + k + '\')">'
+      + esc(shortMonth(k)) + '<span style="display:block;font-size:9px;opacity:.85">' + (est ? 'تقديري' : 'فعلي') + '</span></button>';
   }).join('') + '</div>';
 
   var open = !!APP.bOpen;
@@ -1104,7 +1113,9 @@ function screenBudget() {
   /* ---------- ١. قائمة الدخل ---------- */
   h += '<div class="card"><div class="card-h"><div class="card-t">١. قائمة الدخل</div><div class="card-s">' + esc(m.label) + '</div></div>'
     + tRow('صافي المبيعات', m.sales, 'ق.الصافى من كل فاتورة (عمود ٢٠)')
-    + tRow('− تكلفة البضاعة المبيعة', m.cogs, 'مخزون أول + مشتريات − مخزون آخر، بالتكلفة')
+    + tRow('− تكلفة البضاعة المبيعة', m.cogs, m.cogsSource === 'report'
+        ? 'فعلي — من تقرير تكلفة المبيعات بتاع e-Stock'
+        : (m.cogsSource === 'ratio' ? 'تقديري — نسبة تكلفة÷بيع لكل صنف، التغطية ' + (m.coveragePct === null ? '—' : m.coveragePct + '%') : 'مخزون أول + مشتريات − مخزون آخر'))
     + tRow('= مجمل الربح', m.grossProfit, '', true)
     + tRow('− مصاريف التشغيل', m.opex, 'من تبويب مصروفات التشغيل في شيتك')
     + tRow('= صافي الربح', m.netProfit, '', true)
@@ -1126,7 +1137,9 @@ function screenBudget() {
     + tRow('− سحب بضاعة', m.goodsDraw, 'بضاعة أخدتها لنفسك — مش مصروف')
     + tRow('− سحب كاش', m.cashDraw, 'اللي سحبته كاش')
     + tRow('= التغير في الكاش', bridge, 'المفروض يساوي الفرق بين رصيد آخر الشهر واللي قبله', true)
-    + tRow('التغير الفعلي في الخزنة', m.cashChange, m.cashSource === 'sheet' ? 'من تبويب «الخزنه» في شيتك' : 'من اللي كتبته')
+    + tRow('التغير الفعلي في الخزنة', m.cashChange, m.cashSource === 'sheet'
+        ? 'من تبويب «الخزنه» في شيتك — مقروء ' + (d.generatedAt || '') : 'من اللي كتبته')
+    + tRow('= اللي راح في المخزون وفي جيبك', m.combined, 'صافي الربح + حركة فرست − حركة الخزنة. مش بنقسمه لمخزون وخزنة لأن قيمة المخزون آخر كل شهر مش موجودة', true)
     + '</div>';
 
   /* ---------- ٣. الميزانية باللينا والعلينا ---------- */
@@ -1135,7 +1148,8 @@ function screenBudget() {
     + tRow('رصيد الخزنة', m.cashClose, m.cashSource === 'sheet' ? 'مقروء من تبويب «الخزنه»' : null)
     + tRow('فودافون كاش غير مصفّر', m.vodafone, 'حساب تسوية — اللي فاضل معاك')
     + tRow('انستاباي غير مصفّر', m.instapay, 'حساب تسوية')
-    + tRow('عملاء (مبيعات آجلة)', m.customers, 'من ملف المبيعات — أسماء مش من أسمائك')
+    + tRow('عملاء (أرصدة)', m.customers, m.custSource === 'file'
+        ? 'من ملف العملاء — رصيد حالي مش مبيعات آجلة متراكمة' : 'من ملف المبيعات (تقديري)')
     + tRow('مخزون آخر الشهر بالتكلفة', m.stockClose, 'من شيت المخزون')
     + tRow('أصول ثابتة', m.fixedAssets, 'تلاجة، تكييف، رفوف، تشطيب')
     + tRow('فلوس في البنك', b3.bankCash, null)
