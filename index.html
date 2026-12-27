@@ -1053,6 +1053,7 @@ function bHero(m) {
     + (m.cashOpen === null || m.cashClose === null ? ''
         : '<div style="margin-top:8px;font-size:11px;opacity:.85;text-align:center">الخزنة من '
           + egp(m.cashOpen) + ' إلى ' + egp(m.cashClose) + '</div>')
+    + (m.cashNote ? '<div style="margin-top:4px;font-size:10.5px;opacity:.9;text-align:center;color:#FFD98A">' + esc(m.cashNote) + '</div>' : '')
     + (m.suppDelta === null
         ? '<div style="margin-top:6px;font-size:11px;opacity:.85;text-align:center">حركة فرست مش مسجّلة للشهر ده — الجسر ناقص</div>'
         : '<div style="margin-top:6px;font-size:11px;opacity:.85;text-align:center">صافي الربح '
@@ -1312,7 +1313,7 @@ function screenReports() {
         return '<div class="row"><div class="row-main"><div class="row-t">' + esc(monthName(m.month)) + '</div>'
           + '<div class="row-s">' + (m.netProfit === null || m.netProfit === undefined
               ? (m.netWhy ? 'صافي الربح مش متاح — ' + esc(m.netWhy) : 'صافي الربح مش متاح')
-              : 'صافي الربح ' + egp(m.netProfit) + ' · ق ر ' + egp(m.qr) + ' − مصاريف ' + egp(m.expenses)) + '</div></div>'
+              : 'صافي الربح ' + egp(m.netProfit) + (m.cogsSource === 'report' ? ' · تكلفة فعلية من تقرير e-Stock' : ' · ق ر ' + egp(m.qr) + ' − مصاريف ' + egp(m.expenses))) + '</div></div>'
           + '<div class="row-v"><b>' + egp(m.sales) + '</b><span>مبيعات</span></div></div>';
       }).join('') + '</div>';
   }
