@@ -1139,9 +1139,7 @@ function screenBudget() {
     + (m.cogsSource === 'report'
         ? '<div style="font-size:11px;color:var(--muted);margin-top:6px">تقرير e-Stock: '
           + (m.reportInvoices === null ? '—' : m.reportInvoices + ' فاتورة') + ' · التكلفة والربح من التقرير نفسه</div>'
-        : '<div style="font-size:11px;color:var(--muted);margin-top:6px">تقديري: مقدّر من فواتير الشراء، مصحّح بمعامل '
-          + (d.budget3 && d.budget3.calibFactor ? d.budget3.calibFactor : '—')
-          + ' المقاس من ديسمبر الفعلي</div>')
+        : '<div style="font-size:11px;color:var(--muted);margin-top:6px">تقديري: مقدّر من فواتير الشراء — مفيش تقرير تكلفة مسجّل للشهر ده</div>')
     + '</div>';
 
   /* ---------- ٢. الجسر من الربح للكاش ---------- */
