@@ -1262,16 +1262,15 @@ function screenBudget() {
     + tRow('عملاء (أرصدة)', m.customers, m.custSource === 'file'
         ? 'من ملف العملاء — رصيد حالي مش مبيعات آجلة متراكمة' : 'من ملف المبيعات (تقديري)')
     + tRow('مخزون آخر الشهر بالتكلفة', m.stockClose, 'من شيت المخزون')
-    + tRow('أصول ثابتة', m.fixedAssets, m.fixedAssets === null ? 'مش مسجل — محتاج رقم تقريبي للتلاجة والتكييف والرفوف والمكن' : 'تلاجة، تكييف، رفوف، تشطيب، مكن')
-    + tRow('إجمالي لينا', m.assets, '', true)
+    /* تقسيم المخزون أدوية/غير أدوية: بيتبني لما يوصل تصدير فيه عمود التصنيف —
+       ساعتها بنضيف سطرين هنا من budget3.stockSplit (adوية / غير أدوية) ومش بنخمّن من اسم الصنف. */
+    + tRow('إجمالي لينا', m.assets, 'من غير الأصول الثابتة', true)
     + '<div style="font-size:12px;font-weight:800;margin-top:12px;color:var(--bad)">علينا</div>'
     + tRow('فرست', m.suppliers, 'المورد الوحيد بالأجل — فودافون بتتصفى عليه، فمش بند لوحده')
     + tRow('إجمالي علينا', m.liabilities, '', true)
     + tRow('= حقوق ملكية صاحب الصيدلية', m.equity, 'لينا − علينا', true)
-    + (m.equity === null && m.equityExFixed !== undefined && m.equityExFixed !== null
-        ? tRow('حقوق الملكية قبل الأصول الثابتة', m.equityExFixed, 'لينا (من غير الأصول الثابتة) − علينا. الرقم النهائي بيزيد بقيمة الأصول لما تتسجل')
-        : '')
-    + '<div class="card-s" style="margin-top:8px;line-height:1.8">حساب صاحب الصيدلية (د محمد) مش بند تشغيلي — بيتعرض لوحده في الكارت اللي تحت، ومش داخل في لينا ولا علينا.</div>'
+    + '<div class="card-s" style="margin-top:8px;line-height:1.8">الميزانية دي <b>من غير الأصول الثابتة</b> (تلاجات، تكييف، رفوف، مكن) — مش محسوبة بطلبك، فحقوق الملكية هنا الصورة التشغيلية مش صافي الثروة الكامل.</div>'
+    + '<div class="card-s" style="margin-top:6px;line-height:1.8">حساب صاحب الصيدلية (د محمد) مش بند تشغيلي — بيتعرض لوحده في الكارت اللي تحت، ومش داخل في لينا ولا علينا.</div>'
     + '</div>';
 
   /* ---------- ٤. حساب صاحب الصيدلية ---------- */
@@ -1319,15 +1318,6 @@ function screenBudget() {
       }).join('')
     + '<button class="mchip" style="width:100%;margin-top:10px" onclick="saveInputs()">احفظ أرقام الشهر</button>'
     + '<div id="inMsg" class="card-s" style="margin-top:8px"></div>'
-    + '</div>';
-
-  h += '<div class="card"><div class="card-h"><div class="card-t">مرة واحدة بس</div><div class="card-s">مش شهري</div></div>'
-    + '<div class="up-row" style="grid-template-columns:1.4fr 1fr"><div style="font-size:12px">أصول ثابتة (تلاجة، تكييف، رفوف، تشطيب)</div>'
-    + '<div><input id="inFixed" inputmode="decimal" value="' + (b3.fixedAssets === null || b3.fixedAssets === undefined ? '' : b3.fixedAssets) + '" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px"></div></div>'
-    + '<div class="up-row" style="grid-template-columns:1.4fr 1fr"><div style="font-size:12px">فلوس في البنك</div>'
-    + '<div><input id="inBank" inputmode="decimal" value="' + (b3.bankCash === null || b3.bankCash === undefined ? '' : b3.bankCash) + '" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px"></div></div>'
-    + '<button class="mchip" style="width:100%;margin-top:10px" onclick="saveSetup()">احفظ</button>'
-    + '<div id="setMsg" class="card-s" style="margin-top:8px"></div>'
     + '</div>';
 
   return h;
