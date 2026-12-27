@@ -172,7 +172,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '5.5 — 2026-12-27';
+var APP_VERSION = '5.6 — 2026-12-27';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1075,6 +1075,8 @@ function bSummarySentences(m) {
   return out;
 }
 
+function r2f(v) { return Math.round((Number(v) || 0) * 100) / 100; }
+
 function screenBudget() {
   var d = APP.data || {};
   var rows = bRows3().filter(function (r) { return r.sales !== null && r.sales !== undefined; });
@@ -1082,113 +1084,114 @@ function screenBudget() {
 
   var months = rows.map(function (r) { return r.month; });
   if (!APP.bMonth || months.indexOf(APP.bMonth) < 0) APP.bMonth = months[months.length - 1];
-  var m = rows.filter(function (r) { return r.month === APP.bMonth; })[0] || rows[rows.length - 1];
+  var idx = 0;
+  rows.forEach(function (r, k) { if (r.month === APP.bMonth) idx = k; });
+  var m = rows[idx];
+  var prev = idx > 0 ? rows[idx - 1] : null;
   var b3 = d.budget3 || {};
+  var lg = b3.ledger || null;
 
   var h = bHero(m);
   h += '<div class="months">' + months.slice().reverse().map(function (k) {
     return '<button class="mchip' + (k === m.month ? ' on' : '') + '" onclick="pickBMonth(\'' + k + '\')">' + esc(shortMonth(k)) + '</button>';
   }).join('') + '</div>';
 
-  var chartRows = rows.map(function (r) { return { month: r.month, label: r.label, sales: r.sales, net: r.netProfit }; });
-  if (chartRows.filter(function (r) { return r.net !== null; }).length > 1) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">صافي الربح شهر بشهر</div><div class="card-s">الخط المتقطع</div></div>' + chartTwo(chartRows) + '</div>';
-  }
-
   var open = !!APP.bOpen;
   h += '<div class="card" style="padding:0;margin-top:0"><button class="mchip" style="width:100%;border-radius:0;font-size:13px" '
     + 'onclick="toggleBDetail()">' + (open ? 'إخفاء التفاصيل' : 'التفاصيل') + '</button></div>';
   if (!open) return h;
 
-  // ١. ملخص سريع
-  h += '<div class="card"><div class="card-h"><div class="card-t">١. ملخص سريع</div></div>'
-    + bSummarySentences(m).map(function (t) { return '<div class="card-s" style="line-height:1.9;margin-bottom:6px">' + t + '</div>'; }).join('')
-    + '</div>';
-
-  // ٢. حساب صاحب الصيدلية
-  var lg = b3.ledger || null;
-  h += '<div class="card"><div class="card-h"><div class="card-t">٢. حساب صاحب الصيدلية</div><div class="card-s">السنة — من دفتر «حساب د محمد»</div></div>'
-    + (lg
-      ? tRow('رصيد افتتاحي (له)', lg.opening || 0, 'أول المدة')
-        + tRow('+ دفع من جيبه (له)', (lg.inn || 0) - (lg.opening || 0), 'فلوس دفعها للصيدلية')
-        + tRow('− اللي أخده (عليه)', lg.out, 'بضاعة وكاش أخدهم — مش مصروف')
-        + tRow('= رصيده في الدفتر', lg.net, 'السنة كلها؛ الدفتر مش بيتقري شهر بشهر', true)
-      : '<div class="card-s">مفيش دفتر مقروء.</div>')
-    + tRow('مسحوبات الشهر (بضاعة + كاش)', m.drawMonth, 'من ملف المبيعات + اللي بيدخله')
-    + tRow('إجمالي المسحوبات من أول السنة', m.drawYear, '')
-    + '<div class="card-s" style="margin-top:8px;line-height:1.8">المسحوبات مش مصروف: بتقلل حق صاحب الصيدلية في الصيدلية، ومابتقللش الربح.</div>'
-    + '</div>';
-
-  // ٣. ملخص الأرباح
-  h += '<div class="card"><div class="card-h"><div class="card-t">٣. ملخص الأرباح</div><div class="card-s">' + esc(m.label) + '</div></div>'
-    + tRow('صافي المبيعات', m.sales, 'ق.الصافى من كل فاتورة')
-    + tRow('− تكلفة البضاعة المبيعة', m.cogs, 'مخزون أول + مشتريات − مخزون آخر (بالتكلفة)')
+  /* ---------- ١. قائمة الدخل ---------- */
+  h += '<div class="card"><div class="card-h"><div class="card-t">١. قائمة الدخل</div><div class="card-s">' + esc(m.label) + '</div></div>'
+    + tRow('صافي المبيعات', m.sales, 'ق.الصافى من كل فاتورة (عمود ٢٠)')
+    + tRow('− تكلفة البضاعة المبيعة', m.cogs, 'مخزون أول + مشتريات − مخزون آخر، بالتكلفة')
     + tRow('= مجمل الربح', m.grossProfit, '', true)
-    + tRow('− مصاريف التشغيل', m.opex, 'من تبويب مصروفات التشغيل')
+    + tRow('− مصاريف التشغيل', m.opex, 'من تبويب مصروفات التشغيل في شيتك')
     + tRow('= صافي الربح', m.netProfit, '', true)
-    + tRow('ق ر بتاعك (للمقارنة بس)', m.qr, 'رقمك انت — مش داخل في الحساب ولا متخلوط بيه')
-    + (m.qr !== null && m.grossProfit !== null
-        ? '<div class="card-s" style="margin-top:8px;line-height:1.8">الفرق بين ق ر والمجمل المحسوب: ' + egp(Math.round((m.qr - m.grossProfit) * 100) / 100) + ' ج.م</div>' : '')
+    + tRow('ق ر بتاعك (للمقارنة)', m.qr, 'رقمك انت — مش داخل في الحساب')
     + '</div>';
 
-  // ٤. الميزانية بالبلدي
-  var assetsRows = [
-    ['رصيد الخزنة', m.cashClose],
-    ['فودافون كاش غير مصفّر', m.vodafone],
-    ['انستاباي غير مصفّر', m.instapay],
-    ['عملاء (مبيعات آجلة)', m.customers],
-    ['مخزون آخر الشهر بالتكلفة', m.stockClose],
-    ['أصول ثابتة (تلاجة، تكييف، رفوف...)', m.fixedAssets],
-    ['فلوس في البنك', b3.bankCash]
-  ];
-  h += '<div class="card"><div class="card-h"><div class="card-t">٤. الميزانية بالبلدي</div><div class="card-s">لينا وعلينا</div></div>'
+  /* ---------- ٢. الجسر من الربح للكاش ---------- */
+  var dCust = (m.customers !== null && prev && prev.customers !== null) ? r2f(m.customers - prev.customers) : null;
+  var dStock = (m.stockClose !== null && prev && prev.stockClose !== null) ? r2f(m.stockClose - prev.stockClose) : null;
+  var dSupp = (m.suppliers !== null && prev && prev.suppliers !== null) ? r2f(m.suppliers - prev.suppliers) : null;
+  var bridge = (m.netProfit !== null && dCust !== null && dStock !== null && dSupp !== null &&
+                m.goodsDraw !== null && m.cashDraw !== null)
+    ? r2f(m.netProfit - dCust - dStock + dSupp - m.goodsDraw - m.cashDraw) : null;
+  h += '<div class="card"><div class="card-h"><div class="card-t">٢. الجسر من الربح للكاش</div><div class="card-s">من «كسبت كام» لـ«معاك كام»</div></div>'
+    + tRow('صافي الربح', m.netProfit, 'اللي فوق')
+    + tRow('− زيادة العملاء', dCust === null ? null : dCust, 'آجل لسه ما اتحصّلش — رصيد العملاء ' + (m.customers === null ? '—' : egp(m.customers)))
+    + tRow('− زيادة المخزون', dStock, 'بضاعة اتحولت لكاش أو العكس')
+    + tRow('+ حركة فرست', dSupp, 'اللي عليك لفرست زاد ولا قل — رصيده ' + (m.suppliers === null ? '—' : egp(m.suppliers)))
+    + tRow('− سحب بضاعة', m.goodsDraw, 'بضاعة أخدتها لنفسك — مش مصروف')
+    + tRow('− سحب كاش', m.cashDraw, 'اللي سحبته كاش')
+    + tRow('= التغير في الكاش', bridge, 'المفروض يساوي الفرق بين رصيد آخر الشهر واللي قبله', true)
+    + tRow('التغير الفعلي في الخزنة', m.cashChange, m.cashSource === 'sheet' ? 'من تبويب «الخزنه» في شيتك' : 'من اللي كتبته')
+    + '</div>';
+
+  /* ---------- ٣. الميزانية باللينا والعلينا ---------- */
+  h += '<div class="card"><div class="card-h"><div class="card-t">٣. الميزانية باللينا والعلينا</div><div class="card-s">آخر ' + esc(shortMonth(m.month)) + '</div></div>'
     + '<div style="font-size:12px;font-weight:800;margin-top:8px;color:var(--ok)">لينا</div>'
-    + assetsRows.map(function (r) { return tRow(r[0], r[1]); }).join('')
+    + tRow('رصيد الخزنة', m.cashClose, m.cashSource === 'sheet' ? 'مقروء من تبويب «الخزنه»' : null)
+    + tRow('فودافون كاش غير مصفّر', m.vodafone, 'حساب تسوية — اللي فاضل معاك')
+    + tRow('انستاباي غير مصفّر', m.instapay, 'حساب تسوية')
+    + tRow('عملاء (مبيعات آجلة)', m.customers, 'من ملف المبيعات — أسماء مش من أسمائك')
+    + tRow('مخزون آخر الشهر بالتكلفة', m.stockClose, 'من شيت المخزون')
+    + tRow('أصول ثابتة', m.fixedAssets, 'تلاجة، تكييف، رفوف، تشطيب')
+    + tRow('فلوس في البنك', b3.bankCash, null)
     + tRow('إجمالي لينا', m.assets, '', true)
     + '<div style="font-size:12px;font-weight:800;margin-top:12px;color:var(--bad)">علينا</div>'
-    + tRow('فرست', m.suppliers)
+    + tRow('فرست', m.suppliers, 'المورد الوحيد اللي بتتعامل معاه بالأجل')
     + tRow('إجمالي علينا', m.liabilities, '', true)
     + tRow('= حقوق ملكية صاحب الصيدلية', m.equity, 'لينا − علينا', true)
     + '</div>';
 
-  // ٥. المطابقة
-  h += '<div class="card"><div class="card-h"><div class="card-t">٥. المطابقة</div><div class="card-s">الربح قصاده تغيّر حقوق الملكية</div></div>'
-    + tRow('صافي الربح', m.netProfit)
-    + tRow('− المسحوبات', m.drawMonth, 'سحب بيقلل حقوق الملكية، مش مصروف')
-    + tRow('= المفروض يكون تغيّر حقوق الملكية', (m.netProfit !== null && m.drawMonth !== null) ? Math.round((m.netProfit - m.drawMonth) * 100) / 100 : null)
-    + tRow('التغيّر الفعلي في حقوق الملكية', m.equityChange)
-    + tRow('= الفرق (غير مسجل)', m.recon, m.recon === null ? '' : (Math.abs(m.recon) < 1 ? 'صفر: الدفاتر متماسكة' : 'فيه حاجة مش مسجلة'), true)
-    + (m.recon !== null && Math.abs(m.recon) >= 1
-        ? '<div class="card-s" style="margin-top:8px;line-height:1.8;color:var(--warn)">الفرق ده مش بنسدّه برقم. معناه فيه حركة فلوس أو بضاعة حصلت ومسجّلة في مكان ومش في التاني.</div>' : '')
+  /* ---------- ٤. حساب صاحب الصيدلية ---------- */
+  h += '<div class="card"><div class="card-h"><div class="card-t">٤. حساب صاحب الصيدلية</div><div class="card-s">من دفتر «حساب د محمد»</div></div>'
+    + (lg
+      ? tRow('رصيد افتتاحي (له)', lg.opening || 0, 'أول المدة')
+        + tRow('+ دفع من جيبه (له)', r2f((lg.inn || 0) - (lg.opening || 0)), 'فلوس دفعها للصيدلية')
+        + tRow('− اللي أخده (عليه)', lg.out, 'بضاعة وكاش — مش مصروف')
+        + tRow('= رصيده في الدفتر', lg.net, 'السنة كلها؛ الدفتر مش بيتقري شهر بشهر', true)
+      : tRow('رصيد الدفتر', null, 'مش مقروء'))
+    + tRow('مسحوبات الشهر (بضاعة + كاش)', m.drawMonth, '')
+    + tRow('إجمالي المسحوبات من أول السنة', m.drawYear, '')
+    + '<div class="card-s" style="margin-top:8px;line-height:1.8">المسحوبات مش مصروف: بتقلل حق صاحب الصيدلية، ومابتقلش الربح.</div>'
     + '</div>';
 
-  // ٦. الأرقام اللي بيدخلها
-  h += '<div class="card"><div class="card-h"><div class="card-t">٦. الأرقام اللي بيدخلها</div><div class="card-s">كلها اختيارية — اللي يدخله بيتحسب</div></div>'
+  /* ---------- ٥. صافي الربح شهر بشهر ---------- */
+  var chartRows = rows.map(function (r) { return { month: r.month, label: r.label, sales: r.sales, net: r.netProfit }; });
+  h += '<div class="card"><div class="card-h"><div class="card-t">٥. صافي الربح شهر بشهر</div><div class="card-s">المبيعات وصافي الربح</div></div>'
+    + (chartRows.filter(function (r) { return r.net !== null; }).length > 1
+        ? chartTwo(chartRows)
+        : '<div class="card-s">الرسم بيظهر أول ما يبقى فيه شهرين محسوبين.</div>')
+    + '</div>';
+
+  /* ---------- ٦. المطابقة ---------- */
+  h += '<div class="card"><div class="card-h"><div class="card-t">٦. المطابقة</div><div class="card-s">صافي الربح − المسحوبات = التغير في حقوق الملكية</div></div>'
+    + tRow('صافي الربح', m.netProfit, '')
+    + tRow('− المسحوبات', m.drawMonth, '')
+    + tRow('= المفروض يكون تغيّر حقوق الملكية', (m.netProfit !== null && m.drawMonth !== null) ? r2f(m.netProfit - m.drawMonth) : null, '')
+    + tRow('التغيّر الفعلي في حقوق الملكية', m.equityChange, 'حقوق الملكية آخر الشهر − اللي قبله')
+    + tRow('= الفرق (غير مسجل)', m.recon, m.recon === null ? '' : (Math.abs(m.recon) < 1 ? 'صفر: الدفاتر متماسكة' : 'فيه حاجة مش مسجلة'), true)
+    + (m.recon !== null && Math.abs(m.recon) >= 1
+        ? '<div class="card-s" style="margin-top:8px;line-height:1.8;color:var(--warn)">الفرق ده مش بنسدّه برقم. معناه حركة فلوس أو بضاعة مسجّلة في مكان ومش في التاني.</div>' : '')
+    + '</div>';
+
+  /* ---------- ٧. الأرقام اللي بيدخلها ---------- */
+  h += '<div class="card"><div class="card-h"><div class="card-t">٧. الأرقام اللي بيدخلها</div><div class="card-s">كلها اختيارية</div></div>'
     + (m.cashSource === 'sheet'
-        ? '<div class="card-s" style="line-height:1.8;margin-bottom:6px">رصيد الخزنة بيتقري من تبويب «الخزنه» في شيتك — مش محتاج تكتبه. اللي تكتبه هنا بيغلب الشيت.</div>'
-        : '')
-    + '<div class="up-row up-head" style="grid-template-columns:1.1fr 1fr 1fr"><div>الشهر</div><div>' + esc(shortMonth(m.month)) + '</div><div></div></div>'
-    + [['inQR', 'ق ر', m.qr], ['inCash', 'رصيد الخزنة آخر الشهر', m.cashClose], ['inFirst', 'رصيد فرست', m.suppliers],
+        ? '<div class="card-s" style="line-height:1.8;margin-bottom:6px">رصيد الخزنة بيتقري من تبويب «الخزنه» في شيتك. اللي تكتبه هنا بيغلب الشيت.</div>' : '')
+    + [['inQR', 'ق ر', m.qr], ['inCash', 'رصيد الخزنة آخر الشهر', (m.cashSource === 'sheet' ? null : m.cashClose)], ['inFirst', 'رصيد فرست', m.suppliers],
        ['inStock', 'مخزون آخر الشهر بالتكلفة', m.stockClose], ['inVoda', 'فودافون غير مصفّر', m.vodafone],
        ['inInsta', 'انستاباي غير مصفّر', m.instapay], ['inDraw', 'سحب كاش', m.cashDraw]
       ].map(function (f) {
-        return '<div class="up-row" style="grid-template-columns:1.1fr 1fr"><div style="font-size:12px">' + esc(f[1]) + '</div>'
+        return '<div class="up-row" style="grid-template-columns:1.2fr 1fr"><div style="font-size:12px">' + esc(f[1]) + '</div>'
           + '<div><input id="' + f[0] + '" inputmode="decimal" value="' + (f[2] === null || f[2] === undefined ? '' : f[2]) + '" '
           + 'style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px"></div></div>';
       }).join('')
     + '<button class="mchip" style="width:100%;margin-top:10px" onclick="saveInputs()">احفظ أرقام الشهر</button>'
     + '<div id="inMsg" class="card-s" style="margin-top:8px"></div>'
-    + '</div>';
-
-  var bc = (d.budget && d.budget.cash) || {};
-  h += '<div class="card"><div class="card-h"><div class="card-t">٧. اللي في الشيت</div><div class="card-s">التطبيق بيقرا بس</div></div>'
-    + (bc.ok
-        ? (bc.emptyish
-            ? tRow('رصيد الخزنة', null, 'تبويب «' + (bc.tab || 'الخزنه') + '» فاضي أو كله أصفار — الرقم مش موجود')
-            : tRow('رصيد الخزنة', bc.balance, 'من تبويب «' + (bc.tab || 'الخزنه') + '» سطر ' + bc.row + (bc.day ? ' · ' + bc.day : '')))
-        : tRow('رصيد الخزنة', null, (bc.note || 'مقدرتش أقرا التبويب')))
-    + tRow('حسابك (له − عليه)', lg ? lg.net : null, 'من تبويب «حساب د محمد» — السنة كلها')
-    + '<div class="card-s" style="margin-top:8px;line-height:1.8">الشيت هو الأصل: هو بيكتب فيه والتطبيق بيقرا منه. التطبيق مابيكتبش في أي تبويب من تبويباته.</div>'
     + '</div>';
 
   h += '<div class="card"><div class="card-h"><div class="card-t">مرة واحدة بس</div><div class="card-s">مش شهري</div></div>'
