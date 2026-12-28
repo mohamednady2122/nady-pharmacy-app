@@ -1933,6 +1933,10 @@ function screenUnits() {
     + 'اللي جاي من اسم الصنف مكتوب عليه «مستنتج» ومش محسوب على إنه مؤكد. واللي مكتوب عليه «ناقص» معناه الوحدة دي من غير معامل، '
     + 'وكميتها مش داخلة في أي رقم بالعلبة.</div>'
     + '<div id="unitSum" class="card-s" style="margin-top:8px;line-height:1.9;font-weight:700">' + esc(unitSumText(t)) + '</div>'
+    + '<div class="card-s" style="margin-top:6px;line-height:1.8;color:var(--warn)">مفيش حاجة بتتحفظ غير لما تدوس «حفظ الكل» — لو قفلت الصفحة قبل كده الأرقام اللي كتبتها بتضيع.</div>'
+    + '<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+    + '<button id="ufSaveAll" class="mchip" style="font-weight:800;padding:8px 14px" onclick="ufSaveAll()">حفظ الكل</button>'
+    + '<span id="ufPend" class="card-s" style="margin:0">مفيش أرقام مكتوبة لسه</span></div>'
     + '<div class="search" style="margin-top:8px"><input id="unitq" value="' + esc(u.q || '') + '" placeholder="دوّر بكود أو اسم الصنف" '
     + 'oninput="unitsTyped(this.value)" style="border:0;outline:0;flex:1;font-size:13px;background:transparent"></div>'
     + '<div class="up-type">' + [['all', 'الكل'], ['missing', 'ناقص'], ['inferred', 'مستنتج'], ['confirmed', 'مؤكد']].map(function (f) {
@@ -2023,7 +2027,7 @@ function unitItemCard(it) {
       + (p.unit === 'علبة' ? ''
           : ('<span style="font-size:11px;color:var(--muted)">العلبة فيها كام؟</span>'
              + '<input id="' + id + '" inputmode="numeric" value="' + (known ? countOf(p.factor) : '') + '" placeholder="عدد" '
-             + 'oninput="ufHint(\'' + id + '\')" '
+             + 'oninput="ufTyped(\'' + id + '\',\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\')" '
              + 'style="width:70px;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:13px;text-align:center">'
              + '<button id="' + id + '_b" class="mchip" onclick="ufSave(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">حفظ</button>'
              + '<button id="' + id + '_c" class="mchip" style="padding:4px 8px' + (known ? '' : ';display:none') + '" onclick="ufClear(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">امسح</button>'
@@ -2043,6 +2047,61 @@ function unitItemCard(it) {
       + '</div>';
   });
   return h + '</div>';
+}
+
+var UFP = {};
+
+function ufKey(code, unit) { return code + '|' + unit; }
+
+function ufPendSync() {
+  var n = 0;
+  Object.keys(UFP).forEach(function (k) { if (UFP[k] && UFP[k].count >= 1) n++; });
+  var el = document.getElementById('ufPend');
+  if (el) el.textContent = n ? (n + ' رقم مكتوب ومستني الحفظ') : 'مفيش أرقام مكتوبة لسه';
+  var b = document.getElementById('ufSaveAll');
+  if (b) b.textContent = n ? ('حفظ الكل (' + n + ')') : 'حفظ الكل';
+  return n;
+}
+
+function ufTyped(inputId, code, unit) {
+  var el = document.getElementById(inputId);
+  var hint = document.getElementById(inputId + '_h');
+  var n = Number(String(el && el.value || '').replace(/[^\d.]/g, ''));
+  if (!isFinite(n) || n < 1) {
+    delete UFP[ufKey(code, unit)];
+    if (hint) { hint.textContent = (el && String(el.value).trim()) ? 'لازم عدد ١ أو أكبر' : ''; hint.style.color = 'var(--warn)'; }
+    if (el) el.style.borderColor = (el && String(el.value).trim()) ? 'var(--warn)' : '';
+    ufPendSync();
+    return;
+  }
+  UFP[ufKey(code, unit)] = { code: code, unit: unit, count: n, factor: Math.round((1 / n) * 10000) / 10000, id: inputId };
+  if (hint) { hint.textContent = 'يعني المعامل ' + UFP[ufKey(code, unit)].factor + ' — لسه متحفظش'; hint.style.color = 'var(--muted)'; }
+  if (el) el.style.borderColor = 'var(--warn)';
+  ufPendSync();
+}
+
+function ufSaveAll() {
+  var keys = Object.keys(UFP).filter(function (k) { return UFP[k] && UFP[k].count >= 1; });
+  var msg = document.getElementById('unitMsg');
+  if (!keys.length) { if (msg) msg.textContent = 'مفيش أرقام مكتوبة تحفظها'; return; }
+  if (msg) msg.textContent = 'بيتحفظ ' + keys.length + ' رقم…';
+  var items = keys.map(function (k) { return { code: UFP[k].code, unit: UFP[k].unit, factor: UFP[k].factor }; });
+  ufPost({ action: 'setUnitFactorBatch', items: items }, function (d) {
+    var savedN = d.saved || 0;
+    var skipped = d.skipped || [];
+    (d.savedList || []).forEach(function (x) {
+      var k = ufKey(x.code, x.unit);
+      var rec = UFP[k];
+      if (rec && rec.id) ufMarkSaved(rec.id, x.unit, x.factor, true);
+      delete UFP[k];
+    });
+    if (msg) {
+      msg.textContent = 'اتحفظ ' + savedN + ' رقم' + (skipped.length
+        ? ' — و' + skipped.length + ' اتخطوا: ' + skipped.slice(0, 4).map(function (s) { return (s.unit || '') + ' ' + (s.why || ''); }).join(' · ')
+        : '');
+    }
+    ufPendSync();
+  }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
 }
 
 function ufNextField(inputId) {
