@@ -2239,20 +2239,66 @@ function openOrder() {
   APP.orderData = null;
   APP.orderErr = '';
   render();
-  var done = 0, low = null, out = null;
+  var done = 0, low = null, out = null, hid = null;
   var fin = function () {
     done++;
-    if (done < 2) return;
+    if (done < 3) return;
     if (!low && !out) { APP.orderErr = 'مقدرتش أجيب القايمة دلوقتي — جرّب تحديث.'; }
+    var hidden = (hid && hid.items) || [];
+    APP.hiddenCodes = {};
+    hidden.forEach(function (x) { APP.hiddenCodes[String(x.code)] = 1; });
     APP.orderData = { low: (low && low.items) || [], out: (out && out.items) || [],
                       at: (low && low.at) || (out && out.at) || '',
                       lowN: (low && low.low) || 0, outN: (out && out.out) || 0,
-                      period: (low && low.period) || (out && out.period) || null };
+                      period: (low && low.period) || (out && out.period) || null,
+                      hidden: hidden, msg: '' };
     if (APP.screen === 'order') render();
   };
   jsonpGet(API_BASE + '?page=alerts&kind=low&limit=800', function (d) { low = (d && d.ok) ? d : null; fin(); });
   jsonpGet(API_BASE + '?page=alerts&kind=out&limit=800', function (d) { out = (d && d.ok) ? d : null; fin(); });
+  jsonpGet(API_BASE + '?page=orderHidden', function (d) { hid = (d && d.ok) ? d : null; fin(); });
 }
+
+/* حذف/استرجاع صنف من قايمة الطلب — بيتحفظ على السيرفر فبيفضل بعد أي استيراد أو تنصيب */
+function orderHide(code) {
+  var d = APP.orderData || {};
+  var nm = '';
+  (d.low || []).concat(d.out || []).forEach(function (x) { if (String(x.code) === String(code)) nm = x.name; });
+  d.msg = 'بيتحفظ…';
+  render();
+  fetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'orderHide', code: String(code), name: nm }) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      if (!r || !r.ok) { d.msg = 'مقدرتش أحذف: ' + ((r && r.error) || ''); render(); return; }
+      var h = d.hidden || [];
+      if (!h.filter(function (x) { return String(x.code) === String(code); }).length) h.push({ code: String(code), name: nm, at: '' });
+      d.hidden = h;
+      APP.hiddenCodes[String(code)] = 1;
+      d.msg = '';
+      render();
+    })
+    .catch(function (e) { d.msg = 'مقدرتش أحذف — اتأكد من النت: ' + e.message; render(); });
+}
+
+function orderShow(code) {
+  var d = APP.orderData || {};
+  d.msg = 'بيرجع…';
+  render();
+  fetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'orderShow', code: String(code) }) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      if (!r || !r.ok) { d.msg = 'مقدرتش أرجّعه: ' + ((r && r.error) || ''); render(); return; }
+      d.hidden = (d.hidden || []).filter(function (x) { return String(x.code) !== String(code); });
+      delete APP.hiddenCodes[String(code)];
+      d.msg = '';
+      render();
+    })
+    .catch(function (e) { d.msg = 'مقدرتش أرجّعه — اتأكد من النت: ' + e.message; render(); });
+}
+
+function toggleHiddenList() { APP.showHidden = !APP.showHidden; render(); }
 function orderBack() { APP.screen = APP.orderBack || 'dash'; render(); }
 
 function unitWord(basis) { return basis === 'unit' ? 'وحدة' : 'علبة'; }
@@ -2265,7 +2311,9 @@ function orderRow(it, kind) {
   return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')">'
     + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
     + '<div class="row-s">كود ' + esc(it.code) + ' · ' + sub + '</div></div>'
-    + '<div class="row-v"><b>' + egp(it.avgValue) + '</b><span>ج.م/شهر</span></div></div>';
+    + '<div class="row-v"><b>' + egp(it.avgValue) + '</b><span>ج.م/شهر</span></div>'
+    + '<button class="mchip" style="padding:7px 11px;font-size:11.5px;color:var(--bad);border-color:#F3C7C2" '
+    + 'onclick="event.stopPropagation();orderHide(\'' + esc(it.code) + '\')">حذف</button></div>';
 }
 
 function screenOrder() {
@@ -2278,16 +2326,21 @@ function screenOrder() {
   if (APP.orderErr) return h + '<div class="empty"><div class="empty-t">' + esc(APP.orderErr) + '</div></div></div>';
   if (!d) return h + '<div class="skel sk-line" style="width:55%"></div><div class="skel sk-line"></div><div class="skel sk-line" style="width:70%"></div></div>';
 
+  var hid = d.hidden || [];
+  var isHid = function (c) { return !!APP.hiddenCodes[String(c)]; };
   var all = [];
-  (d.low || []).forEach(function (x) { all.push({ it: x, kind: 'low' }); });
-  (d.out || []).forEach(function (x) { all.push({ it: x, kind: 'out' }); });
+  (d.low || []).forEach(function (x) { if (!isHid(x.code)) all.push({ it: x, kind: 'low' }); });
+  (d.out || []).forEach(function (x) { if (!isHid(x.code)) all.push({ it: x, kind: 'out' }); });
   /* الترتيب بقيمة البيع في الشهر: العلب والوحدات مش مقياس واحد، والجنيه مقياس واحد للكل */
   all.sort(function (a, b) { return (b.it.avgValue || 0) - (a.it.avgValue || 0); });
-  var lowN = d.lowN || (d.low || []).length, outN = d.outN || (d.out || []).length;
+  var lowN = (d.low || []).filter(function (x) { return !isHid(x.code); }).length;
+  var outN = (d.out || []).filter(function (x) { return !isHid(x.code); }).length;
 
   h += '<div class="card-s" style="margin-top:6px">' + nf(lowN) + ' قرب يخلص · ' + nf(outN) + ' خلص'
+    + (hid.length ? ' · ' + nf(hid.length) + ' محذوفة' : '')
     + (d.period && d.period.months ? ' · المعدلات على ' + nf(d.period.months) + ' شهر من الملف' : '')
     + (d.at ? ' · محسوبة ' + esc(d.at) : '') + '</div>';
+  if (d.msg) h += '<div class="card-s" style="margin-top:6px;color:var(--navy)">' + esc(d.msg) + '</div>';
   h += '<div class="notice" style="margin-top:10px;line-height:1.7">الكمية اللي بتطلبها قرارك: القايمة بتقول كل صنف بيمشي قد إيه في الشهر ورصيده الحالي، مش كمية مقترحة. '
     + 'والترتيب بقيمة البيع في الشهر، لأن مش كل الأصناف بتتباع بالعلبة — اللي بيتباع بالوحدة مكتوب «وحدة» ومش بيتقارن بالعلبة.</div>';
   if (!all.length) {
@@ -2295,6 +2348,25 @@ function screenOrder() {
     return h;
   }
   h += '<div style="margin-top:8px">' + all.map(function (x) { return orderRow(x.it, x.kind); }).join('') + '</div>';
+  h += '<button class="mchip" style="width:100%;margin-top:12px" onclick="toggleHiddenList()">'
+    + 'قايمة المحذوفة (' + nf(hid.length) + ') ' + (APP.showHidden ? '▲' : '▼') + '</button>';
+  if (APP.showHidden) {
+    h += '<div class="card" style="margin-top:10px"><div class="card-h"><div class="card-t">المحذوفة من قايمة الطلب</div>'
+      + '<div class="card-s">' + nf(hid.length) + ' صنف</div></div>';
+    if (!hid.length) {
+      h += '<div class="card-s">مفيش حاجة محذوفة.</div>';
+    } else {
+      h += '<div class="card-s" style="margin-bottom:8px;line-height:1.7">الأصناف دي مش بتظهر في القايمة ومش هتترجع لوحدها بعد أي استيراد. '
+        + 'دوس «استرجاع» ترجع زي ما كانت.</div>'
+        + hid.map(function (x) {
+            return '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.name || x.code) + '</div>'
+              + '<div class="row-s">كود ' + esc(x.code) + (x.at ? ' · اتحذف ' + esc(x.at) : '') + '</div></div>'
+              + '<button class="mchip" style="padding:7px 11px;font-size:11.5px;color:var(--ok);border-color:#BFE3DA" '
+              + 'onclick="orderShow(\'' + esc(x.code) + '\')">استرجاع</button></div>';
+          }).join('');
+    }
+    h += '</div>';
+  }
   return h + '</div>';
 }
 
@@ -2314,6 +2386,33 @@ function openAlerts(kind) {
   });
 }
 function alertsBack() { APP.screen = APP.alertBack || 'dash'; render(); }
+
+/* صف التنبيه: الرصيد ومعدل البيع والتغطية — التلاتة ظاهرين جنب بعض بأسمائهم ووحداتهم */
+function alertFig(label, value, unit) {
+  return '<div style="text-align:center">'
+    + '<div style="font-size:14px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums">' + value + '</div>'
+    + '<div style="font-size:10px;color:var(--muted);margin-top:1px">' + esc(label) + '</div>'
+    + '<div style="font-size:9.5px;color:var(--muted);opacity:.85">' + esc(unit) + '</div></div>';
+}
+
+function alertRow(it, isOut) {
+  var uw = unitWord(it.basis);
+  var hasStock = !(it.stockBoxes === null || it.stockBoxes === undefined);
+  var stockVal = hasStock ? nf(it.stockBoxes, 2) : (isOut ? 'مفيش' : '—');
+  var stockUnit = hasStock ? 'علبة' : 'مش في المخزون';
+  var covVal = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
+  var covUnit = (it.cover === null || it.cover === undefined)
+    ? (it.basis === 'unit' ? 'من غير معامل علبة' : 'مش محسوبة') : 'شهر';
+  return '<div class="row" style="cursor:pointer;align-items:flex-start" onclick="openItem(\'' + esc(it.code) + '\')">'
+    + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
+    + '<div class="row-s">كود ' + esc(it.code) + (it.last ? ' · آخر بيع ' + esc(it.last) : '')
+    + (isOut ? ' · مباع ' + nf(it.soldBoxes, 2) + ' ' + uw : '') + '</div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">'
+    + alertFig('الرصيد', stockVal, stockUnit)
+    + alertFig('معدل البيع', nf(it.avgBoxes, 2), uw + '/شهر')
+    + alertFig('التغطية', covVal, covUnit)
+    + '</div></div></div>';
+}
 
 function screenAlerts() {
   var kind = APP.alertKind || 'low';
@@ -2347,24 +2446,7 @@ function screenAlerts() {
       + '<div class="empty-s">' + (isOut ? 'كل اللي اتباع موجود في تصدير المخزون.' : 'مفيش صنف رصيده أقل من أسبوعين دلوقتي.') + '</div></div>';
     return h + '</div>';
   }
-  h += '<div style="margin-top:8px">' + d.items.map(function (it) {
-    var sub, val, unit;
-    var uw = unitWord(it.basis);
-    if (isOut) {
-      sub = 'مباع ' + nf(it.soldBoxes, 2) + ' ' + uw + (it.months ? ' في ' + nf(it.months) + ' شهر' : '')
-        + (it.last ? ' · آخر بيع ' + esc(it.last) : '')
-        + (it.why ? ' · ' + esc(it.why) : '');
-      val = egp(it.avgValue); unit = 'ج.م/شهر';
-    } else {
-      sub = 'تغطية ' + nf(it.cover, 1) + ' شهر · مخزون ' + nf(it.stockBoxes, 2) + ' علبة'
-        + ' · بيمشي ' + nf(it.avgBoxes, 2) + ' ' + uw + '/شهر' + (it.last ? ' · آخر بيع ' + esc(it.last) : '');
-      val = nf(it.cover, 1); unit = 'شهر';
-    }
-    return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')">'
-      + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
-      + '<div class="row-s">كود ' + esc(it.code) + ' · ' + sub + '</div></div>'
-      + '<div class="row-v"><b>' + val + '</b><span>' + unit + '</span></div></div>';
-  }).join('') + '</div>';
+  h += '<div style="margin-top:8px">' + d.items.map(function (it) { return alertRow(it, isOut); }).join('') + '</div>';
   if (d.total > d.items.length) {
     h += '<div class="card-s" style="margin-top:8px">بيظهر أول ' + nf(d.items.length) + ' من ' + nf(d.total) + '.</div>';
   }
