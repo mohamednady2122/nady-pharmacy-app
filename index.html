@@ -890,7 +890,9 @@ function screenRates() {
     + '<div style="font-size:11.5px;opacity:.88;margin-top:6px;line-height:1.7">'
     + (function () {
         var pr = (r && r.period) ? r.period : null;
-        var txt = (pr && pr.months) ? ('المتوسط = علب ÷ ' + nf(pr.months) + ' شهر (كل شهور الفترة ' + shortMonth(pr.start) + ' → ' + shortMonth(pr.end) + ')') : 'المتوسط = علب ÷ كل شهور الفترة';
+        var txt = (pr && pr.months)
+          ? ('المتوسط = علب ÷ ' + nf(pr.months) + ' شهر (كل الشهور اللي في الملف: ' + shortMonth(pr.start) + ' → ' + shortMonth(pr.end) + ')')
+          : 'المتوسط = علب ÷ كل الشهور اللي في الملف';
         return txt + ' · المخزون بالعلب زي تصدير المخزون.</div>';
       })()
     + (r && r.stockDate ? '<div style="font-size:11.5px;opacity:.88;margin-top:6px">المخزون بتاريخ ' + esc(r.stockDate) + '</div>' : '')
@@ -2339,7 +2341,7 @@ function ufUse(code, unit, factor, why, inputId) {
 </script>
 <script>
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=34', { updateViaCache: 'none' }).then(function (reg) {
+  navigator.serviceWorker.register('sw.js?v=35', { updateViaCache: 'none' }).then(function (reg) {
     try { reg.update(); } catch (e) {}
   }).catch(function () {});
   var _reloaded = false;
