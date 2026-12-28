@@ -263,10 +263,11 @@ function load(attempt) {
     var el = document.createElement('script');
     window[cbName] = function (d) {
       if (done) return; done = true;
+      if (d && d.locked) { lockOut(); return; }
       cb(d && d.ok !== false ? d : null, 'jsonp: رد بدون ok');
     };
     el.onerror = function () { if (done) return; done = true; cb(null, 'jsonp: فشل تحميل السكربت بعد ' + (Date.now() - t0) + 'ms'); };
-    el.src = API_BASE + '?page=jsonp&callback=' + cbName + '&t=' + Date.now();
+    el.src = keyWith(API_BASE + '?page=jsonp') + '&callback=' + cbName + '&t=' + Date.now();
     window.__nadyLastUrl = el.src;
     document.body.appendChild(el);
     setTimeout(function () { if (!done) { done = true; cb(null, 'jsonp: مفيش رد خلال 25 ثانية'); } }, 25000);
@@ -282,7 +283,7 @@ function load(attempt) {
         clearTimeout(to);
         if (!r.ok) { cb(null, 'fetch: رد ' + r.status); return; }
         return r.text().then(function (t) {
-          try { var d = JSON.parse(t); cb(d && d.ok !== false ? d : null, 'fetch: JSON بدون ok'); }
+          try { var d = JSON.parse(t); if (d && d.locked) { lockOut(); return; } cb(d && d.ok !== false ? d : null, 'fetch: JSON بدون ok'); }
           catch (e) { cb(null, 'fetch: الرد مش JSON (' + t.slice(0, 40).replace(/\s+/g, ' ') + ')'); }
         });
       })
@@ -330,6 +331,11 @@ function load(attempt) {
     });
   };
   step();
+}
+
+function lockOut() {
+  try { localStorage.removeItem(KEY_LS); } catch (e) {}
+  renderDoor('الكود مش مقبول على السيرفر — اطلب لينك جديد');
 }
 
 function errText(kind, detail) {
@@ -1919,12 +1925,55 @@ function runChunk() {
 function openRate() { APP.screen = 'rate'; APP.rate = { q: '', by: 'name' }; render(); }
 function backFromRate() { APP.screen = 'reports'; render(); }
 
+/* ---------- كود الجهاز ----------
+ * المفتاح بيتخزن في المتصفح أول مرة (من لينك فيه #k=)، وبعد كده كل طلب بياخده معاه.
+ * الصفحة نفسها مفيهاش أي سر: من غير الكود مفيش ولا رقم بيرجع من السيرفر.
+ */
+var KEY_LS = 'nady_key_v1';
+function keyGet() { try { return localStorage.getItem(KEY_LS) || ''; } catch (e) { return ''; } }
+function keySet(v) { try { localStorage.setItem(KEY_LS, String(v || '')); } catch (e) {} }
+(function keyFromLink() {
+  try {
+    var h = String(location.hash || '');
+    var m = h.match(/[#&]k=([A-Za-z0-9_-]{20,})/);
+    if (m) {
+      keySet(m[1]);
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e2) {}
+    }
+  } catch (e3) {}
+})();
+function keyWith(url) {
+  var k = keyGet();
+  if (!k) return url;
+  return url + (url.indexOf('?') > -1 ? '&' : '?') + 'k=' + encodeURIComponent(k);
+}
+/* كل POST بياخد الكود في جسمه، وكل GET في الرابط — من مكان واحد */
+(function wrapFetch() {
+  if (!window.fetch || window.__nadyFetchWrapped) return;
+  var orig = window.fetch;
+  window.__nadyFetchWrapped = 1;
+  window.fetch = function (url, opts) {
+    try {
+      if (typeof url === 'string' && url.indexOf(API_BASE) === 0) {
+        var k = keyGet();
+        opts = opts || {};
+        if (String(opts.method || 'GET').toUpperCase() === 'POST' && typeof opts.body === 'string') {
+          try { var b = JSON.parse(opts.body); if (b && typeof b === 'object' && !b.k) { b.k = k; opts.body = JSON.stringify(b); } } catch (e) {}
+        } else if (k && url.indexOf('k=') < 0) {
+          url = keyWith(url);
+        }
+      }
+    } catch (e2) {}
+    return orig.call(window, url, opts);
+  };
+})();
+
 function jsonpGet(url, cb) {
   var name = 'nadyr' + Date.now() + Math.floor(Math.random() * 1000);
   var done = false;
   window[name] = function (d) { if (done) return; done = true; cb(d); };
   var s = document.createElement('script');
-  s.src = url + (url.indexOf('?') > -1 ? '&' : '?') + 'callback=' + name + '&t=' + Date.now();
+  s.src = keyWith(url) + (url.indexOf('?') > -1 ? '&' : '?') + 'callback=' + name + '&t=' + Date.now();
   s.onerror = function () { if (done) return; done = true; cb(null); };
   document.body.appendChild(s);
   setTimeout(function () { if (!done) { done = true; cb(null); } }, 20000);
@@ -2603,8 +2652,28 @@ function ufUse(code, unit, factor, why, inputId) {
 /* ---------- boot ---------- */
 (function () {
   APP.demo = (typeof DEMO !== 'undefined' && String(DEMO) === 'true') || /[?&]demo=1/.test(location.search);
+  if (!keyGet()) { renderDoor(); return; }
   load();
 })();
+
+function renderDoor(msg) {
+  var el = document.getElementById('app') || document.body;
+  el.innerHTML = '<div class="card" style="margin-top:24px;text-align:center">'
+    + '<div style="font-size:15px;font-weight:800;margin-bottom:6px">التطبيق مقفول على الجهاز ده</div>'
+    + '<div class="card-s" style="line-height:1.8;margin-bottom:10px">افتح اللينك اللي جالك في واتساب مرة واحدة وهو هيفتح لوحده، '
+    + 'أو الصق كود الجهاز هنا.</div>'
+    + '<input id="doorKey" placeholder="كود الجهاز" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:13px;text-align:center;direction:ltr">'
+    + '<div id="doorMsg" class="card-s" style="margin-top:8px;color:var(--bad)">' + esc(msg || '') + '</div>'
+    + '<button class="mchip" style="margin-top:10px;font-weight:800;padding:8px 16px" onclick="doorSubmit()">فتح</button>'
+    + '</div>';
+}
+function doorSubmit() {
+  var i = document.getElementById('doorKey');
+  var v = i ? String(i.value || '').trim() : '';
+  if (v.length < 20) { var m = document.getElementById('doorMsg'); if (m) m.textContent = 'الكود قصير — انسخه كله'; return; }
+  keySet(v);
+  location.reload();
+}
 
 </script>
 <script>
