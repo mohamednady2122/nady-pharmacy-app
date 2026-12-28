@@ -966,7 +966,7 @@ function ratesCoverageHtml() {
   var when = r.mapSource ? esc(r.mapSource) : '';
   var bits = [];
   if (unknown) bits.push(nf(unknown) + ' صنف حجم علبته مش معروف');
-  if (review) bits.push(nf(review) + ' محتاج مراجعة (سعرين لنفس الوحدة)');
+  if (review) bits.push(nf(review) + ' محتاج مراجعة (سعرين لنفس الوحدة أو الاسم والسعر مختلفين)');
   var h = '<div class="card-s" style="line-height:1.7;margin-bottom:6px;background:rgba(0,48,111,.05);padding:7px 8px;border-radius:8px">'
     + 'خريطة العلب على مبيعات' + (when ? ' ' + when : '') + ' — أي بيع بعد كده مش داخل القائمة.';
   if (bits.length) h += ' ومش داخلين الترتيب: ' + bits.join(' و') + '.';
@@ -2341,7 +2341,7 @@ function ufUse(code, unit, factor, why, inputId) {
 </script>
 <script>
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=35', { updateViaCache: 'none' }).then(function (reg) {
+  navigator.serviceWorker.register('sw.js?v=36', { updateViaCache: 'none' }).then(function (reg) {
     try { reg.update(); } catch (e) {}
   }).catch(function () {});
   var _reloaded = false;
