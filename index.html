@@ -2117,7 +2117,17 @@ function ufUse(code, unit, factor, why) {
 
 </script>
 <script>
-if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function(){}); }
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js?v=32', { updateViaCache: 'none' }).then(function (reg) {
+    try { reg.update(); } catch (e) {}
+  }).catch(function () {});
+  var _reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (_reloaded) return;
+    _reloaded = true;
+    try { location.reload(); } catch (e) {}
+  });
+}
 </script>
 </body>
 </html>
