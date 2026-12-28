@@ -2270,7 +2270,7 @@ function findSearch() {
 }
 
 function findRow(it) {
-  var uw = it.soldBoxes === null || it.soldBoxes === undefined ? 'وحدة' : 'علبة';
+  var uw = it.basis === 'box' ? 'علبة' : 'وحدة';
   var hasStock = !!it.hasStock;
   var stockVal = hasStock ? ((it.stockBoxes === null || it.stockBoxes === undefined) ? nf(it.stockQty, 2) : nf(it.stockBoxes, 2)) : 'مفيش';
   var stockUnit = hasStock ? ((it.stockBoxes === null || it.stockBoxes === undefined) ? unitAr_(it.stockUnit) : 'علبة') : 'مش في المخزون';
