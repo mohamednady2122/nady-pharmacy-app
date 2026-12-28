@@ -465,6 +465,7 @@ function go(screen) { APP.screen = screen; APP.q = ''; render(); }
 function screenBody() {
   if (APP.screen === 'item') return screenItem();
   if (APP.screen === 'alerts') return screenAlerts();
+  if (APP.screen === 'order') return screenOrder();
   if (APP.screen === 'items') return screenItems();
   if (APP.screen === 'stock') return screenStock();
   if (APP.screen === 'rates') return screenRates();
@@ -629,7 +630,8 @@ function screenDash() {
     h += '<div class="grid2" style="margin-top:12px">'
       + alertTile('low', 'قرب يخلص', al.low, 'تغطية أقل من أسبوعين')
       + alertTile('out', 'خلص رصيده', al.out, 'مباع ومش في المخزون')
-      + '</div>';
+      + '</div>'
+      + '<button class="mchip" style="width:100%;margin-top:10px" onclick="openOrder()">قايمة الطلب — الاتنين مع بعض</button>';
   }
 
   h += openMonthNotice(d);
@@ -2226,6 +2228,67 @@ function screenItem() {
   return h;
 }
 
+/* ---------- قايمة الطلب: اللي قرب يخلص + اللي خلص، مرتّبين بمعدل البيع ---------- */
+function openOrder() {
+  if (APP.screen !== 'order') APP.orderBack = APP.screen || 'dash';
+  APP.screen = 'order';
+  APP.orderData = null;
+  APP.orderErr = '';
+  render();
+  var done = 0, low = null, out = null;
+  var fin = function () {
+    done++;
+    if (done < 2) return;
+    if (!low && !out) { APP.orderErr = 'مقدرتش أجيب القايمة دلوقتي — جرّب تحديث.'; }
+    APP.orderData = { low: (low && low.items) || [], out: (out && out.items) || [],
+                      at: (low && low.at) || (out && out.at) || '',
+                      lowN: (low && low.low) || 0, outN: (out && out.out) || 0,
+                      period: (low && low.period) || (out && out.period) || null };
+    if (APP.screen === 'order') render();
+  };
+  jsonpGet(API_BASE + '?page=alerts&kind=low&limit=300', function (d) { low = (d && d.ok) ? d : null; fin(); });
+  jsonpGet(API_BASE + '?page=alerts&kind=out&limit=300', function (d) { out = (d && d.ok) ? d : null; fin(); });
+}
+function orderBack() { APP.screen = APP.orderBack || 'dash'; render(); }
+
+function orderRow(it, kind) {
+  var sub = (kind === 'low')
+    ? ('مخزون ' + nf(it.stockBoxes, 2) + ' علبة · بيمشي ' + nf(it.avgBoxes, 2) + ' علبة/شهر · تغطية ' + nf(it.cover, 1) + ' شهر')
+    : ('خلص · كان بيمشي ' + nf(it.avgBoxes, 2) + ' علبة/شهر' + (it.last ? ' · آخر بيع ' + esc(it.last) : ''));
+  return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')">'
+    + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
+    + '<div class="row-s">كود ' + esc(it.code) + ' · ' + sub + '</div></div>'
+    + '<div class="row-v"><b>' + nf(it.avgBoxes, 2) + '</b><span>علبة/شهر</span></div></div>';
+}
+
+function screenOrder() {
+  var d = APP.orderData;
+  var h = '<div class="card" style="margin-top:0">'
+    + '<div class="card-h" style="align-items:flex-start">'
+    + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">قايمة الطلب</div>'
+    + '<div class="card-s" style="margin-top:3px">اللي قرب يخلص واللي خلص، مرتّبين بمعدل البيع — الأعلى بيعاً الأول</div></div>'
+    + '<button class="mchip" onclick="orderBack()">رجوع</button></div>';
+  if (APP.orderErr) return h + '<div class="empty"><div class="empty-t">' + esc(APP.orderErr) + '</div></div></div>';
+  if (!d) return h + '<div class="skel sk-line" style="width:55%"></div><div class="skel sk-line"></div><div class="skel sk-line" style="width:70%"></div></div>';
+
+  var all = [];
+  (d.low || []).forEach(function (x) { all.push({ it: x, kind: 'low' }); });
+  (d.out || []).forEach(function (x) { all.push({ it: x, kind: 'out' }); });
+  all.sort(function (a, b) { return (b.it.avgBoxes || 0) - (a.it.avgBoxes || 0); });
+  var lowN = (d.low || []).length, outN = (d.out || []).length;
+
+  h += '<div class="card-s" style="margin-top:6px">' + nf(lowN) + ' قرب يخلص · ' + nf(outN) + ' خلص'
+    + (d.period && d.period.months ? ' · المعدلات على ' + nf(d.period.months) + ' شهر من الملف' : '')
+    + (d.at ? ' · محسوبة ' + esc(d.at) : '') + '</div>';
+  h += '<div class="notice" style="margin-top:10px;line-height:1.7">الكمية اللي بتطلبها قرارك: القايمة بتقول كل صنف بيمشي قد إيه في الشهر ورصيده الحالي، مش كمية مقترحة.</div>';
+  if (!all.length) {
+    h += '<div class="empty"><div class="empty-t">مفيش حاجة محتاجة طلب دلوقتي</div></div></div>';
+    return h;
+  }
+  h += '<div style="margin-top:8px">' + all.map(function (x) { return orderRow(x.it, x.kind); }).join('') + '</div>';
+  return h + '</div>';
+}
+
 /* ---------- قوايم «قرب يخلص» و«خلص رصيده» ---------- */
 function openAlerts(kind) {
   APP.alertKind = (String(kind) === 'out') ? 'out' : 'low';
@@ -2264,6 +2327,7 @@ function screenAlerts() {
       + '<div class="skel sk-line"></div><div class="skel sk-line" style="width:70%"></div></div>';
   }
   var n = isOut ? d.out : d.low;
+  h += '<button class="mchip" style="width:100%;margin-top:6px" onclick="openOrder()">قايمة الطلب — الاتنين مع بعض</button>';
   h += '<div class="card-s" style="margin-top:6px">' + nf(n) + ' صنف'
     + (d.period && d.period.months ? ' · على ' + nf(d.period.months) + ' شهر من الملف' : '')
     + (d.at ? ' · محسوبة ' + esc(d.at) : '') + '</div>';
