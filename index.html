@@ -584,6 +584,23 @@ function demoData() {
 }
 
 /* ---------- dashboard ---------- */
+/* الشهر الجاري لسه مفتوح: مصاريفه لسه بتتسجل، فصافي ربحه بيبان أعلى مما هيكون بعد ما يقفل */
+function openMonthNotice(d) {
+  try {
+    var gen = String((d && d.generatedAt) || '').slice(0, 7);
+    var ms = (d && d.monthly) || [];
+    if (!gen || !ms.length) return '';
+    var last = String(ms[ms.length - 1].month || '');
+    if (last !== gen) return '';
+    var lbl = ms[ms.length - 1].label || monthName(last);
+    var day = String(d.generatedAt || '').slice(8, 10);
+    return '<div class="notice" style="margin-top:12px;background:var(--warn-bg);border-color:#F2DFB4;color:var(--warn);line-height:1.75">'
+      + '<b>' + esc(lbl) + ' لسه مفتوح.</b> الشهر ما خلصش ومصاريفه لسه بتتسجل، '
+      + 'فصافي الربح بتاعه بيبان أعلى مما هيكون لما الشهر يقفل. '
+      + 'المبيعات مسجّلة لحد ' + esc(day ? day + '/' + gen.slice(5, 7) : gen) + '.</div>';
+  } catch (e) { return ''; }
+}
+
 function screenDash() {
   var d = APP.data, s = d.summary || {}, c = d.counts || {};
   var h = hero(false);
@@ -614,6 +631,8 @@ function screenDash() {
       + alertTile('out', 'خلص رصيده', al.out, 'مباع ومش في المخزون')
       + '</div>';
   }
+
+  h += openMonthNotice(d);
 
   var last6 = (d.monthly || []).slice(-6);
   h += '<div class="card"><div class="card-h"><div class="card-t">' + (last6.length > 1 ? 'المبيعات آخر ' + last6.length + ' شهور' : 'المبيعات الشهرية') + '</div>'
@@ -1697,7 +1716,7 @@ function screenReports() {
     + '<div class="row-t">المقارنة والاتجاه</div>'
     + '<div class="row-s">الشهور جنب بعضها: المبيعات وصافي الربح، جدول واتجاه</div></div>'
     + '<div class="row-v"><b>‹</b></div></div></div>';
-  var h = unitCard + trendCard;
+  var h = openMonthNotice(d) + unitCard + trendCard;
   var mom = d.mom || [];
   if (mom.length) {
     h += '<div class="card" style="margin-top:0"><div class="card-h"><div class="card-t">مقارنة شهر بشهر</div><div class="card-s">آخر ' + mom.length + ' شهور</div></div>'
