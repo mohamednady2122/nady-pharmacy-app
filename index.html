@@ -471,7 +471,7 @@ function hero(loading) {
       : '<div class="hero-value" style="font-size:21px;letter-spacing:0;opacity:.92;padding:8px 0">لا توجد مبيعات مسجّلة بعد</div>');
   return '<div class="hero"><div class="hero-top">'
     + '<div class="brand"><div class="logo-pill"><img src="' + LOGO_MARK + '" alt=""></div>'
-    + '<div><div class="brand-name">صيدلية نادي</div><div class="brand-sub">' + (d.generatedAt ? 'آخر تحديث ' + esc(d.generatedAt) : 'لوحة متابعة الأرقام') + '</div></div></div>'
+    + '<div><div class="brand-name">صيدلية نادي</div><div class="brand-sub">' + (d.generatedAt ? 'آخر تحديث ' + esc(niceDate_(d.generatedAt)) : 'لوحة متابعة الأرقام') + '</div></div></div>'
     + '<button class="icon-btn" onclick="refresh()" aria-label="تحديث">' + I.refresh + '</button>'
     + '</div><div class="hero-main"><div class="hero-label">' + (s.monthLabel ? 'صافي مبيعات ' + esc(s.monthLabel) : 'صافي مبيعات الشهر') + '</div>'
     + val
@@ -1563,7 +1563,7 @@ function screenBudget() {
                   : 'الربح − تغير المخزون − تغير العملاء + تغير فرست − تغير الخزنة. مؤقت، ومسميه سحب لحد ما يتأكد'))))
     + tRow('= التغير في الكاش', bridge, 'المفروض يساوي الفرق بين رصيد آخر الشهر واللي قبله', true)
     + tRow('التغير الفعلي في الخزنة', m.cashChange, m.cashSource === 'sheet'
-        ? 'من تبويب «الخزنه» في شيتك — مقروء ' + (d.generatedAt || '')
+        ? 'من تبويب «الخزنه» في شيتك — مقروء ' + (d.generatedAt ? niceDate_(d.generatedAt) : '')
         : (m.cashSource === 'balance' ? 'من تبويب «الميزانيه» — عمود آخر المده' : 'من اللي كتبته'))
     + tRow('= اللي راح في المخزون وفي جيبك', m.combined, 'صافي الربح + حركة فرست − حركة الخزنة', true)
     + ((m.caveats && m.caveats.length)
@@ -1819,7 +1819,13 @@ function uploadCard() {
     + '<div class="card-s">تصدير e-Stock — Excel أو CSV</div></div>';
 
   if (up.stage === 'working') {
-    h += '<div class="card-s" style="padding:10px 0">جاري قراءة الملف على السيرفر… لو الملف كبير خد دقيقة.</div>';
+    var rp = up.readPct || 0;
+    h += '<div style="font-size:12.5px;line-height:1.9">'
+      + (up.name ? ('<div><b>' + esc(up.name) + '</b>' + (up.size ? (' · ' + mbTxt(up.size)) : '') + '</div>') : '')
+      + '<div id="uplbl">' + (rp < 100 ? ('بنقرا الملف من التليفون… ' + rp + '%') : (up.sendTries ? 'بنعيد الإرسال…' : 'بنبعت الملف للسيرفر…')) + '</div></div>'
+      + '<div style="height:8px;background:#E7EDF3;border-radius:6px;margin-top:10px;overflow:hidden">'
+      + '<div id="upbar" style="height:8px;width:' + Math.max(3, rp) + '%;background:linear-gradient(90deg,#00938F,#004A93);transition:width .3s"></div></div>'
+      + '<div class="card-s" style="margin-top:6px">سيب الشاشة مفتوحة — لو النت قطع بنكمّل لوحدنا.</div>';
   } else if (up.stage === 'saving') {
     var totS = up.total || 0, prS = up.processed || 0;
     var pctS = totS ? Math.round(prS / totS * 100) : 0;
@@ -1898,7 +1904,9 @@ function uploadCard() {
       + '<div class="up-actions"><button onclick="resetUpload()">ارفع ملف تاني</button></div>';
   } else if (up.stage === 'error') {
     h += '<div style="font-size:12.5px;line-height:1.9;color:var(--bad)">' + esc(up.error || 'حصل خطأ') + '</div>'
-      + '<div class="up-actions"><button onclick="resetUpload()">جرّب تاني</button></div>';
+      + '<div class="up-actions">'
+      + (up.b64 ? '<button class="ok" onclick="resumeUpload()">كمّل من نفس المكان</button>' : '')
+      + '<button onclick="resetUpload()">' + (up.b64 ? 'اختار ملف تاني' : 'جرّب تاني') + '</button></div>';
   } else {
     h += '<label class="btn-up" for="upfile">ارفع ملف من تليفونك</label>'
       + '<input id="upfile" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="pickUpload(this)">'
@@ -1911,9 +1919,18 @@ function pickUpload(input) {
   var f = input && input.files && input.files[0];
   if (!f) return;
   if (f.size > 20 * 1024 * 1024) { APP.upload = { stage: 'error', error: 'الملف أكبر من 20 ميجا — قسّمه لملفين وارفعهما واحد ورا التاني.' }; render(); return; }
-  APP.upload = { stage: 'working', name: f.name, type: '' };
+  APP.upload = { stage: 'working', name: f.name, type: '', size: f.size, readPct: 0, sendTries: 0 };
   render();
   var fr = new FileReader();
+  fr.onprogress = function (ev) {
+    if (!ev || !ev.lengthComputable || !APP.upload || APP.upload.stage !== 'working') return;
+    var pct = Math.round(ev.loaded / ev.total * 100);
+    APP.upload.readPct = pct;
+    var bar = document.getElementById('upbar');
+    if (bar) bar.style.width = Math.max(3, pct) + '%';
+    var lbl = document.getElementById('uplbl');
+    if (lbl) lbl.textContent = 'بنقرا الملف من التليفون… ' + pct + '%';
+  };
   fr.onload = function () {
     var res = String(fr.result || '');
     var b64 = res.indexOf(',') > -1 ? res.slice(res.indexOf(',') + 1) : res;
@@ -1935,7 +1952,32 @@ function postUpload(action) {
   render();
   fetch(API_BASE, { method: 'POST', mode: 'no-cors', body: body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
     .then(function () { pollUpload(0); })
-    .catch(function () { pollUpload(0); });
+    .catch(function () {
+      /* النت قطع؟ بنعيد بنفس البيانات مرتين قبل ما نقول له إن فيه مشكلة */
+      var tries = (APP.upload.sendTries || 0);
+      if (tries < 2) {
+        APP.upload.sendTries = tries + 1;
+        render();
+        setTimeout(function () { postUpload(action); }, 2000);
+        return;
+      }
+      APP.upload.stage = 'error';
+      APP.upload.error = 'الإرسال وقف في النص. البيانات لسه محفوظة على التليفون — دوس «كمّل من نفس المكان».';
+      render();
+    });
+}
+
+function resumeUpload() {
+  var up = APP.upload || {};
+  if (!up.b64) { resetUpload(); return; }
+  up.stage = 'working'; up.sendTries = 0; up.error = '';
+  render();
+  postUpload(up.pendingAction || 'preview');
+}
+
+function mbTxt(b) {
+  var mb = (Number(b) || 0) / (1024 * 1024);
+  return mb >= 1 ? (Math.round(mb * 10) / 10) + ' ميجا' : Math.max(1, Math.round(mb * 1024)) + ' كيلو';
 }
 
 function pollUpload(tries) {
