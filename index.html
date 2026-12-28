@@ -885,9 +885,8 @@ function screenRates() {
   var h = '<div class="card" style="margin-top:0;background:linear-gradient(150deg,#00306F,#004A93);border:0;color:#fff">'
     + '<div class="card-s" style="color:rgba(255,255,255,.75)">معدلات</div>'
     + '<div style="font-size:16px;font-weight:800;margin-top:4px">أدوية بس — أعلى الأصناف بالعلب</div>'
-    + '<div style="font-size:11.5px;opacity:.88;margin-top:8px;line-height:1.75">'
-    + 'متوسط الشهر = الكمية المباعة ÷ عدد الشهور اللي الصنف اتباع فيها فعلاً.<br>'
-    + 'المبيعات اتحوّلت لعلب: كل صنف بسعر وحدته، والعلبة هي الأساس. المخزون بالعلب زي ما هو في تصدير المخزون.</div>'
+    + '<div style="font-size:11.5px;opacity:.88;margin-top:6px;line-height:1.7">'
+    + 'المتوسط = علب ÷ الشهور اللي اتباع فيها فعلاً · المخزون بالعلب زي تصدير المخزون.</div>'
     + (r && r.stockDate ? '<div style="font-size:11.5px;opacity:.88;margin-top:6px">المخزون بتاريخ ' + esc(r.stockDate) + '</div>' : '')
     + '</div>';
   h += '<div class="card" style="margin-top:0">'
@@ -923,9 +922,22 @@ function ratesTyped(v) {
   }, 200);
 }
 
+var UNIT_AR = { 'one unit': 'وحدة', 'unit': 'وحدة', 'piece': 'قطعة', 'pieces': 'قطعة', 'pcs': 'قطعة',
+               'pack': 'علبة', 'box': 'علبة', 'strip': 'شريط', 'tablet': 'قرص', 'amp': 'أمبول' };
+function unitAr_(u) {
+  var t = String(u || '').trim();
+  if (!t) return '';
+  var m = UNIT_AR[t.toLowerCase()];
+  return m || t;
+}
+function nfTrim(v, dec) {
+  var t = nf(v, dec);
+  if (t === '—') return t;
+  return t.indexOf('.') >= 0 ? t.replace(/0+$/, '').replace(/\.$/, '') : t;
+}
 function ratesRow(it, i) {
-  var unit = it.unit ? ' ' + esc(it.unit) : '';
-  var stockTxt = (it.stock === null || it.stock === undefined) ? '—' : nf(it.stock, 3);
+  var unit = it.unit ? ' ' + esc(unitAr_(it.unit)) : '';
+  var stockTxt = (it.stock === null || it.stock === undefined) ? '—' : nfTrim(it.stock, 3);
   var coverTxt = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
   return '<div class="row"><div class="row-main">'
     + '<div class="row-t">' + (i ? '<span style="opacity:.5;font-weight:600">' + i + ' · </span>' : '') + esc(it.name || it.code) + '</div>'
@@ -934,7 +946,7 @@ function ratesRow(it, i) {
       + (it.months === 1 ? ' (شهر واحد بس)' : '')
       + ' · مخزون ' + stockTxt + unit
       + ' · تغطية ' + coverTxt + ' شهر'
-      + (it.work ? '<br>' + esc(it.work) : '') + '</div></div>'
+      + (it.work ? '<br>' + esc(String(it.work).replace(/One Unit/gi, 'وحدة')) : '') + '</div></div>'
     + '<div class="row-v"><b>' + nf(it.avg, 2) + '</b><span>متوسط/شهر</span></div></div>';
 }
 
@@ -944,18 +956,13 @@ function ratesCoverageHtml() {
   var unknown = c.unknownBoxes || 0;
   var review = (r.review || []).length;
   var when = r.mapSource ? esc(r.mapSource) : '';
-  var h = '<div class="card-s" style="line-height:1.8;margin-bottom:8px;background:rgba(0,48,111,.05);padding:8px;border-radius:8px">'
-    + '<b>خريطة العلب محدّثة على ملف المبيعات' + (when ? ' ' + when : '') + '.</b><br>'
-    + 'أي مبيعات بعد كده مش داخلة في القائمة دي لحد ما الخريطة تتحدّث — يعني صنف جديد اتباع بعد التاريخ ده مش هيظهر هنا.</div>';
-  if (unknown || review) {
-    h += '<div class="card-s" style="line-height:1.8;margin-bottom:8px;background:rgba(180,60,0,.06);padding:8px;border-radius:8px">'
-      + '<b>مش داخلين القائمة:</b> '
-      + (unknown ? nf(unknown) + ' صنف مش معروف حجم علبته (مفيش حجم في الاسم ولا سعر وحدة يميّزه)' : '')
-      + (unknown && review ? ' · ' : '')
-      + (review ? nf(review) + ' صنف محتاج مراجعة (سعرين مختلفين لنفس الوحدة)' : '')
-      + '. الأصناف دي متسابة بره الترتيب عن قصد — مش متخمّنة.</div>';
-  }
-  return h;
+  var bits = [];
+  if (unknown) bits.push(nf(unknown) + ' صنف حجم علبته مش معروف');
+  if (review) bits.push(nf(review) + ' محتاج مراجعة (سعرين لنفس الوحدة)');
+  var h = '<div class="card-s" style="line-height:1.7;margin-bottom:6px;background:rgba(0,48,111,.05);padding:7px 8px;border-radius:8px">'
+    + 'خريطة العلب على مبيعات' + (when ? ' ' + when : '') + ' — أي بيع بعد كده مش داخل القائمة.';
+  if (bits.length) h += ' ومش داخلين الترتيب: ' + bits.join(' و') + '.';
+  return h + '</div>';
 }
 
 function ratesListHtml() {
