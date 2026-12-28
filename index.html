@@ -2271,9 +2271,11 @@ function findSearch() {
 
 function findRow(it) {
   var uw = it.basis === 'box' ? 'علبة' : 'وحدة';
+  /* لو السيرفر مبعتش بيانات المخزون، بنقول «مش مقروء» ومش بنقول «مفيش» — الرقم الغلط أسوأ من الفراغ */
+  var known = (it.hasStock !== undefined);
   var hasStock = !!it.hasStock;
-  var stockVal = hasStock ? ((it.stockBoxes === null || it.stockBoxes === undefined) ? nf(it.stockQty, 2) : nf(it.stockBoxes, 2)) : 'مفيش';
-  var stockUnit = hasStock ? ((it.stockBoxes === null || it.stockBoxes === undefined) ? unitAr_(it.stockUnit) : 'علبة') : 'مش في المخزون';
+  var stockVal = !known ? '—' : (hasStock ? ((it.stockBoxes === null || it.stockBoxes === undefined) ? nf(it.stockQty, 2) : nf(it.stockBoxes, 2)) : 'مفيش');
+  var stockUnit = !known ? 'دوس على الصنف' : (hasStock ? ((it.stockBoxes === null || it.stockBoxes === undefined) ? unitAr_(it.stockUnit) : 'علبة') : 'مش في المخزون');
   var covVal = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
   var covUnit = (it.cover === null || it.cover === undefined) ? (it.noSales ? 'مفيش مبيعات' : 'مش محسوبة') : 'شهر';
   return '<div class="row" style="cursor:pointer;align-items:flex-start" onclick="openItem(\'' + esc(it.code) + '\')">'
