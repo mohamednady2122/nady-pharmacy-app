@@ -712,12 +712,14 @@ function screenItems() {
   if (months.length) {
     if (!APP.month || months.indexOf(APP.month) < 0) APP.month = months[months.length - 1];
   }
-  var h = '<div class="search">' + I.search + '<input id="q" placeholder="ابحث باسم الصنف أو الكود" value="' + esc(APP.q) + '" oninput="itemsTyped(this.value)"></div>';
-  if (!months.length) return h + emptyCard('لا يوجد تقرير أصناف بعد', 'يظهر هذا التقرير بعد أول تحليل لحركة الأصناف.');
+  var searchHtml = '<div class="search" style="margin-top:10px">' + I.search + '<input id="q" placeholder="ابحث باسم الصنف أو الكود" value="' + esc(APP.q) + '" oninput="itemsTyped(this.value)"></div>';
+  var h = '';
+  if (!months.length) return searchHtml + emptyCard('لا يوجد تقرير أصناف بعد', 'يظهر هذا التقرير بعد أول تحليل لحركة الأصناف.');
 
   h += '<div class="months">' + months.slice().reverse().map(function (m) {
     return '<button class="mchip' + (m === APP.month ? ' on' : '') + '" onclick="pickMonth(\'' + m + '\')">' + esc(monthName(m)) + '</button>';
   }).join('') + '</div>';
+  h += searchHtml;
 
   var pack = top[APP.month] || { count: 0, total: 0, items: [] };
   APP.itotal = pack.count || 0;
@@ -886,7 +888,11 @@ function screenRates() {
     + '<div class="card-s" style="color:rgba(255,255,255,.75)">معدلات</div>'
     + '<div style="font-size:16px;font-weight:800;margin-top:4px">أدوية بس — أعلى الأصناف بالعلب</div>'
     + '<div style="font-size:11.5px;opacity:.88;margin-top:6px;line-height:1.7">'
-    + 'المتوسط = علب ÷ الشهور اللي اتباع فيها فعلاً · المخزون بالعلب زي تصدير المخزون.</div>'
+    + (function () {
+        var pr = (r && r.period) ? r.period : null;
+        var txt = (pr && pr.months) ? ('المتوسط = علب ÷ ' + nf(pr.months) + ' شهر (كل شهور الفترة ' + shortMonth(pr.start) + ' → ' + shortMonth(pr.end) + ')') : 'المتوسط = علب ÷ كل شهور الفترة';
+        return txt + ' · المخزون بالعلب زي تصدير المخزون.</div>';
+      })()
     + (r && r.stockDate ? '<div style="font-size:11.5px;opacity:.88;margin-top:6px">المخزون بتاريخ ' + esc(r.stockDate) + '</div>' : '')
     + '</div>';
   h += '<div class="card" style="margin-top:0">'
@@ -2333,7 +2339,7 @@ function ufUse(code, unit, factor, why, inputId) {
 </script>
 <script>
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=33', { updateViaCache: 'none' }).then(function (reg) {
+  navigator.serviceWorker.register('sw.js?v=34', { updateViaCache: 'none' }).then(function (reg) {
     try { reg.update(); } catch (e) {}
   }).catch(function () {});
   var _reloaded = false;
