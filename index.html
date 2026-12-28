@@ -1929,7 +1929,7 @@ function screenUnits() {
   var h = '<div class="card" style="margin-top:0">'
     + '<div class="card-h"><div class="card-t">تصحيح معامل التحويل</div>'
     + '<button class="mchip" onclick="unitsBack()">رجوع</button></div>'
-    + '<div class="card-s" style="line-height:1.9">المعامل بيحوّل الوحدة اللي الصنف اتباع بيها لعلبة. '
+    + '<div class="card-s" style="line-height:1.9">اكتب <b>العلبة فيها كام</b> من الوحدة دي — مثال: العلبة فيها ٣٠ قرص، اكتب 30. التطبيق بيحوّلها لمعامل لوحده. '
     + 'اللي جاي من اسم الصنف مكتوب عليه «مستنتج» ومش محسوب على إنه مؤكد. واللي مكتوب عليه «ناقص» معناه الوحدة دي من غير معامل، '
     + 'وكميتها مش داخلة في أي رقم بالعلبة.</div>'
     + '<div id="unitSum" class="card-s" style="margin-top:8px;line-height:1.9;font-weight:700">' + esc(unitSumText(t)) + '</div>'
@@ -2021,10 +2021,13 @@ function unitItemCard(it) {
       + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
       + '<div style="flex:1 1 auto;font-size:12px;font-weight:800">' + esc(p.unit) + ' — ' + nf(p.qty) + '</div>'
       + (p.unit === 'علبة' ? ''
-          : ('<input id="' + id + '" inputmode="decimal" value="' + (known ? p.factor : '') + '" placeholder="معامل" '
-             + 'style="width:74px;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12px;text-align:center">'
+          : ('<span style="font-size:11px;color:var(--muted)">العلبة فيها كام؟</span>'
+             + '<input id="' + id + '" inputmode="numeric" value="' + (known ? countOf(p.factor) : '') + '" placeholder="عدد" '
+             + 'oninput="ufHint(\'' + id + '\')" '
+             + 'style="width:70px;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:13px;text-align:center">'
              + '<button class="mchip" onclick="ufSave(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">حفظ</button>'
-             + (known ? '<button class="mchip" style="padding:4px 8px" onclick="ufClear(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\')">امسح</button>' : '')))
+             + (known ? '<button class="mchip" style="padding:4px 8px" onclick="ufClear(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\')">امسح</button>' : '')
+             + '<span id="' + id + '_h" style="font-size:11px;color:var(--muted)"></span>'))
       + '</div>'
       + '<div style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.8">'
       + (p.unit === 'علبة' ? 'العلبة هي الأساس — معاملها ١ ومش بيتغير'
@@ -2052,16 +2055,34 @@ function ufPost(body, onOk, onErr) {
     .catch(function (e) { onErr(e.message || 'مقدرتش أحفظ'); });
 }
 
+function countOf(f) {
+  if (!(f > 0)) return '';
+  var n = 1 / f;
+  var r = Math.round(n);
+  if (Math.abs(n - r) <= Math.max(0.02, r * 0.01)) return String(r);
+  return String(Math.round(n * 100) / 100);
+}
+
+function ufHint(inputId) {
+  var el = document.getElementById(inputId);
+  var hint = document.getElementById(inputId + '_h');
+  if (!el || !hint) return;
+  var n = Number(String(el.value).replace(/[^\d.]/g, ''));
+  if (!isFinite(n) || n < 1) { hint.textContent = ''; return; }
+  hint.textContent = 'يعني المعامل ' + (Math.round((1 / n) * 10000) / 10000);
+}
+
 function ufSave(code, unit, inputId) {
   var el = document.getElementById(inputId);
   var msg = document.getElementById('unitMsg');
   var v = el ? String(el.value).trim() : '';
-  if (v === '') { if (msg) msg.textContent = 'اكتب المعامل الأول'; return; }
-  var f = Number(v.replace(/[^\d.]/g, ''));
-  if (!isFinite(f) || f <= 0) { if (msg) msg.textContent = 'المعامل لازم يكون رقم أكبر من صفر'; return; }
+  if (v === '') { if (msg) msg.textContent = 'اكتب العلبة فيها كام الأول'; return; }
+  var n = Number(v.replace(/[^\d.]/g, ''));
+  if (!isFinite(n) || n < 1) { if (msg) msg.textContent = 'اكتب عدد الوحدات في العلبة — ١ أو أكبر'; return; }
+  var f = Math.round((1 / n) * 10000) / 10000;
   if (msg) msg.textContent = 'بيتحفظ…';
   ufPost({ action: 'setUnitFactor', code: code, unit: unit, factor: f }, function (d) {
-    if (msg) msg.textContent = 'اتحفظ: ' + unit + ' = ' + fnum(d.factor) + ' علبة';
+    if (msg) msg.textContent = 'اتحفظ: ' + unit + ' — العلبة فيها ' + n + ' ← المعامل ' + fnum(d.factor) + ' علبة';
     APP.units.done = false;
     unitsLoad(true);
   }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
