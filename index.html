@@ -2171,7 +2171,8 @@ function screenItem() {
   var hasCover = !(d.coverMonths === null || d.coverMonths === undefined);
   var covSub = hasCover
     ? ('على متوسط ' + nf(d.avgBoxesPerMonth, 2) + ' علبة/شهر')
-    : (st.has ? 'مفيش متوسط بيع نحسب عليه' : 'مفيش رصيد نحسب عليه');
+    : (d.basis === 'unit' ? 'بيتباع بوحدات من غير معامل علبة'
+       : (st.has ? 'مفيش متوسط بيع نحسب عليه' : 'مفيش رصيد نحسب عليه'));
 
   h += '<div class="grid2" style="margin-top:12px">'
     + itemKpi('المخزون الحالي', stockVal, stockUnit, stockSub)
@@ -2202,10 +2203,13 @@ function screenItem() {
     + '<div class="row-v"><b>' + esc(d.firstDate || '—') + '</b></div></div>'
     + '<div class="row"><div class="row-main"><div class="row-t">إجمالي المباع</div>'
     + '<div class="row-s">' + nf(d.occurrences) + ' مرة بيع</div></div>'
-    + '<div class="row-v"><b>' + nf(d.soldBoxes, 2) + '</b><span>علبة</span></div></div>'
+    + '<div class="row-v"><b>' + nf(d.basis === 'unit' ? d.soldUnits : d.soldBoxes, 2) + '</b><span>'
+    + (d.basis === 'unit' ? 'وحدة' : 'علبة') + '</span></div></div>'
     + '<div class="row"><div class="row-main"><div class="row-t">متوسط الشهر</div>'
     + '<div class="row-s">' + nf(d.avgPerOccurrence, 2) + ' وحدة في المرة</div></div>'
-    + '<div class="row-v"><b>' + nf(d.avgBoxesPerMonth, 2) + '</b><span>علبة/شهر</span></div></div>'
+    + '<div class="row-v"><b>' + nf(d.basis === 'unit'
+        ? (d.periodMonths ? (d.soldUnits / d.periodMonths) : null) : d.avgBoxesPerMonth, 2) + '</b><span>'
+    + (d.basis === 'unit' ? 'وحدة/شهر' : 'علبة/شهر') + '</span></div></div>'
     + '<div class="row"><div class="row-main"><div class="row-t">إجمالي القيمة</div></div>'
     + '<div class="row-v"><b>' + egp(d.totalValue) + '</b><span>ج.م</span></div></div>'
     + '</div>';
@@ -2251,14 +2255,17 @@ function openOrder() {
 }
 function orderBack() { APP.screen = APP.orderBack || 'dash'; render(); }
 
+function unitWord(basis) { return basis === 'unit' ? 'وحدة' : 'علبة'; }
+
 function orderRow(it, kind) {
+  var u = unitWord(it.basis);
   var sub = (kind === 'low')
-    ? ('مخزون ' + nf(it.stockBoxes, 2) + ' علبة · بيمشي ' + nf(it.avgBoxes, 2) + ' علبة/شهر · تغطية ' + nf(it.cover, 1) + ' شهر')
-    : ('خلص · كان بيمشي ' + nf(it.avgBoxes, 2) + ' علبة/شهر' + (it.last ? ' · آخر بيع ' + esc(it.last) : ''));
+    ? ('مخزون ' + nf(it.stockBoxes, 2) + ' علبة · بيمشي ' + nf(it.avgBoxes, 2) + ' ' + u + '/شهر · تغطية ' + nf(it.cover, 1) + ' شهر')
+    : ('خلص · كان بيمشي ' + nf(it.avgBoxes, 2) + ' ' + u + '/شهر' + (it.last ? ' · آخر بيع ' + esc(it.last) : ''));
   return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')">'
     + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
     + '<div class="row-s">كود ' + esc(it.code) + ' · ' + sub + '</div></div>'
-    + '<div class="row-v"><b>' + nf(it.avgBoxes, 2) + '</b><span>علبة/شهر</span></div></div>';
+    + '<div class="row-v"><b>' + egp(it.avgValue) + '</b><span>ج.م/شهر</span></div></div>';
 }
 
 function screenOrder() {
@@ -2266,7 +2273,7 @@ function screenOrder() {
   var h = '<div class="card" style="margin-top:0">'
     + '<div class="card-h" style="align-items:flex-start">'
     + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">قايمة الطلب</div>'
-    + '<div class="card-s" style="margin-top:3px">اللي قرب يخلص واللي خلص، مرتّبين بمعدل البيع — الأعلى بيعاً الأول</div></div>'
+    + '<div class="card-s" style="margin-top:3px">اللي قرب يخلص واللي خلص، مرتّبين بقيمة البيع في الشهر — الأعلى أولاً</div></div>'
     + '<button class="mchip" onclick="orderBack()">رجوع</button></div>';
   if (APP.orderErr) return h + '<div class="empty"><div class="empty-t">' + esc(APP.orderErr) + '</div></div></div>';
   if (!d) return h + '<div class="skel sk-line" style="width:55%"></div><div class="skel sk-line"></div><div class="skel sk-line" style="width:70%"></div></div>';
@@ -2274,13 +2281,15 @@ function screenOrder() {
   var all = [];
   (d.low || []).forEach(function (x) { all.push({ it: x, kind: 'low' }); });
   (d.out || []).forEach(function (x) { all.push({ it: x, kind: 'out' }); });
-  all.sort(function (a, b) { return (b.it.avgBoxes || 0) - (a.it.avgBoxes || 0); });
+  /* الترتيب بقيمة البيع في الشهر: العلب والوحدات مش مقياس واحد، والجنيه مقياس واحد للكل */
+  all.sort(function (a, b) { return (b.it.avgValue || 0) - (a.it.avgValue || 0); });
   var lowN = d.lowN || (d.low || []).length, outN = d.outN || (d.out || []).length;
 
   h += '<div class="card-s" style="margin-top:6px">' + nf(lowN) + ' قرب يخلص · ' + nf(outN) + ' خلص'
     + (d.period && d.period.months ? ' · المعدلات على ' + nf(d.period.months) + ' شهر من الملف' : '')
     + (d.at ? ' · محسوبة ' + esc(d.at) : '') + '</div>';
-  h += '<div class="notice" style="margin-top:10px;line-height:1.7">الكمية اللي بتطلبها قرارك: القايمة بتقول كل صنف بيمشي قد إيه في الشهر ورصيده الحالي، مش كمية مقترحة.</div>';
+  h += '<div class="notice" style="margin-top:10px;line-height:1.7">الكمية اللي بتطلبها قرارك: القايمة بتقول كل صنف بيمشي قد إيه في الشهر ورصيده الحالي، مش كمية مقترحة. '
+    + 'والترتيب بقيمة البيع في الشهر، لأن مش كل الأصناف بتتباع بالعلبة — اللي بيتباع بالوحدة مكتوب «وحدة» ومش بيتقارن بالعلبة.</div>';
   if (!all.length) {
     h += '<div class="empty"><div class="empty-t">مفيش حاجة محتاجة طلب دلوقتي</div></div></div>';
     return h;
@@ -2340,14 +2349,15 @@ function screenAlerts() {
   }
   h += '<div style="margin-top:8px">' + d.items.map(function (it) {
     var sub, val, unit;
+    var uw = unitWord(it.basis);
     if (isOut) {
-      sub = 'مباع ' + nf(it.soldBoxes, 2) + ' علبة' + (it.months ? ' في ' + nf(it.months) + ' شهر' : '')
+      sub = 'مباع ' + nf(it.soldBoxes, 2) + ' ' + uw + (it.months ? ' في ' + nf(it.months) + ' شهر' : '')
         + (it.last ? ' · آخر بيع ' + esc(it.last) : '')
         + (it.why ? ' · ' + esc(it.why) : '');
-      val = nf(it.soldBoxes, 0); unit = 'مباع';
+      val = egp(it.avgValue); unit = 'ج.م/شهر';
     } else {
       sub = 'تغطية ' + nf(it.cover, 1) + ' شهر · مخزون ' + nf(it.stockBoxes, 2) + ' علبة'
-        + ' · بيمشي ' + nf(it.avgBoxes, 2) + ' علبة/شهر' + (it.last ? ' · آخر بيع ' + esc(it.last) : '');
+        + ' · بيمشي ' + nf(it.avgBoxes, 2) + ' ' + uw + '/شهر' + (it.last ? ' · آخر بيع ' + esc(it.last) : '');
       val = nf(it.cover, 1); unit = 'شهر';
     }
     return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')">'
