@@ -985,7 +985,7 @@ function ratesCoverageHtml() {
   var review = nonmed ? (c.reviewNonmed || 0) : (c.reviewMed || (r.review || []).length);
   var when = r.mapSource ? esc(r.mapSource) : '';
   var held = [];
-  if (unknown) held.push(nf(unknown) + ' حجم علبته مش معروف');
+  if (unknown) held.push(nonmed ? (nf(unknown) + ' فاضل محتاج معامل منك (العلبة فيها كام)') : (nf(unknown) + ' حجم علبته مش معروف'));
   if (review) held.push(nf(review) + ' محتاج مراجعة');
   var h = '<div class="card-s" style="line-height:1.65;margin-bottom:6px;background:rgba(0,48,111,.05);padding:6px 8px;border-radius:8px;font-size:11px">'
     + 'العلب من إعادة بناء' + (when ? ' ' + when : '') + ' على سطور الاستيراد — سطر العلبة = علبة واحدة، وأي بيع بعده مش داخل.'
@@ -2203,6 +2203,7 @@ function ufSaveAll() {
       return;
     }
     ufMsgSet('اتحفظ ' + savedN + ' رقم — بيتأكد من الشاشة…', 'var(--ok)');
+    ratesStale();
     ufRefetchTo(0, function () { ufAfterSaveCheck(t0, savedN, skipped); });
   }, function (e) {
     clearTimeout(slow);
@@ -2279,7 +2280,13 @@ function ufReapplyPending() {
 }
 
 /* بعد حفظ وحدة واحدة: بنحدّث حالة الصنف في الذاكرة، ولو خلص بيطلع من الفلتر الحالي */
+function ratesStale() {
+  APP.rates = null;
+  if (APP.screen === 'rates') { loadRates(); }
+}
+
 function ufLocalApply(code, unit, factor) {
+  ratesStale();
   var u = APP.units;
   if (!u || !u.items) return;
   var it = null;
