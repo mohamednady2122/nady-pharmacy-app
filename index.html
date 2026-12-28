@@ -2089,7 +2089,11 @@ function ufSaveAll() {
   var items = keys.map(function (k) { return { code: UFP[k].code, unit: UFP[k].unit, factor: UFP[k].factor }; });
   if (btn) { btn.disabled = true; }
   ufMsgSet('بيتحفظ ' + keys.length + ' رقم… استنى لحد ما يقول اتحفظ، ومتقفلش الصفحة', 'var(--warn)');
+  var slow = setTimeout(function () {
+    ufMsgSet('لسه بيحفظ… ممكن ياخد دقيقة على النت الضعيف — متقفلش الصفحة ومتدوسش تاني', 'var(--warn)');
+  }, 20000);
   ufPost({ action: 'setUnitFactorBatch', items: items }, function (d) {
+    clearTimeout(slow);
     if (btn) btn.disabled = false;
     var savedN = Number(d.saved) || 0;
     var skipped = d.skipped || [];
@@ -2102,6 +2106,7 @@ function ufSaveAll() {
     ufMsgSet('اتحفظ ' + savedN + ' رقم — بيتأكد من الشاشة…', 'var(--ok)');
     ufRefetchTo(0, function () { ufAfterSaveCheck(t0, savedN, skipped); });
   }, function (e) {
+    clearTimeout(slow);
     if (btn) btn.disabled = false;
     ufMsgSet('متحفظش — ' + (e || 'مش عارف أوصل') + ' — الأرقام اللي كتبتها لسه في الخانات، دوس «حفظ الكل» تاني', 'var(--bad)');
     ufPendSync();
