@@ -2008,6 +2008,7 @@ function unitsRender() {
     + (u.done ? '' : '<button class="mchip" style="width:100%;margin-top:8px" onclick="unitsMore()">شوف الباقي</button>')
     + '</div>';
   box.innerHTML = h;
+  ufReapplyPending();
 }
 
 function unitItemCard(it) {
@@ -2082,26 +2083,124 @@ function ufTyped(inputId, code, unit) {
 
 function ufSaveAll() {
   var keys = Object.keys(UFP).filter(function (k) { return UFP[k] && UFP[k].count >= 1; });
-  var msg = document.getElementById('unitMsg');
-  if (!keys.length) { if (msg) msg.textContent = 'مفيش أرقام مكتوبة تحفظها'; return; }
-  if (msg) msg.textContent = 'بيتحفظ ' + keys.length + ' رقم…';
+  var btn = document.getElementById('ufSaveAll');
+  if (!keys.length) { ufMsgSet('مفيش أرقام مكتوبة تحفظها', 'var(--muted)'); return; }
+  var t0 = (APP.units && APP.units.totals) ? { missing: APP.units.totals.missing, inferred: APP.units.totals.inferred, confirmed: APP.units.totals.confirmed } : null;
   var items = keys.map(function (k) { return { code: UFP[k].code, unit: UFP[k].unit, factor: UFP[k].factor }; });
+  if (btn) { btn.disabled = true; }
+  ufMsgSet('بيتحفظ ' + keys.length + ' رقم… استنى لحد ما يقول اتحفظ، ومتقفلش الصفحة', 'var(--warn)');
   ufPost({ action: 'setUnitFactorBatch', items: items }, function (d) {
-    var savedN = d.saved || 0;
+    if (btn) btn.disabled = false;
+    var savedN = Number(d.saved) || 0;
     var skipped = d.skipped || [];
-    (d.savedList || []).forEach(function (x) {
-      var k = ufKey(x.code, x.unit);
-      var rec = UFP[k];
-      if (rec && rec.id) ufMarkSaved(rec.id, x.unit, x.factor, true);
-      delete UFP[k];
-    });
-    if (msg) {
-      msg.textContent = 'اتحفظ ' + savedN + ' رقم' + (skipped.length
-        ? ' — و' + skipped.length + ' اتخطوا: ' + skipped.slice(0, 4).map(function (s) { return (s.unit || '') + ' ' + (s.why || ''); }).join(' · ')
-        : '');
-    }
+    (d.savedList || []).forEach(function (x) { delete UFP[ufKey(x.code, x.unit)]; });
     ufPendSync();
-  }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
+    if (!savedN) {
+      ufMsgSet('مفيش حاجة اتحفظت' + (skipped.length ? ' — ' + skipped.slice(0, 3).map(function (x) { return (x.unit || '') + ': ' + (x.why || ''); }).join(' · ') : '') + ' — الأرقام اللي كتبتها لسه في الخانات', 'var(--bad)');
+      return;
+    }
+    ufMsgSet('اتحفظ ' + savedN + ' رقم — بيتأكد من الشاشة…', 'var(--ok)');
+    ufRefetchTo(0, function () { ufAfterSaveCheck(t0, savedN, skipped); });
+  }, function (e) {
+    if (btn) btn.disabled = false;
+    ufMsgSet('متحفظش — ' + (e || 'مش عارف أوصل') + ' — الأرقام اللي كتبتها لسه في الخانات، دوس «حفظ الكل» تاني', 'var(--bad)');
+    ufPendSync();
+  });
+}
+
+function ufMsgSet(txt, color) {
+  var msg = document.getElementById('unitMsg');
+  if (!msg) return;
+  msg.textContent = txt;
+  msg.style.color = color || '';
+  msg.style.fontWeight = '700';
+  msg.style.lineHeight = '1.9';
+}
+
+/* بعد الحفظ: الشاشة بتقرا من السيرفر من جديد، بنفس عدد الصفوف اللي كانت مفتوحة، وبترجع لنفس المكان */
+function ufRefetchTo(target, doneCb) {
+  var u = APP.units;
+  if (!u) { if (doneCb) doneCb(); return; }
+  var y = 0;
+  try { y = window.scrollY || 0; } catch (e0) {}
+  var want = Math.max(30, Math.min(300, Number(target) || 0));
+  u.pending = false;
+  u.busy = false;
+  u.items = []; u.offset = 0; u.done = false;
+  var tries = 0;
+  unitsLoad(true);
+  var step = function () {
+    tries++;
+    if (u.busy && tries < 60) { setTimeout(step, 300); return; }
+    if ((u.items.length >= want || u.done) || tries > 60) {
+      try { window.scrollTo(0, y); } catch (e1) {}
+      if (doneCb) doneCb();
+      return;
+    }
+    unitsLoad(false);
+    setTimeout(step, 400);
+  };
+  setTimeout(step, 400);
+}
+
+function ufAfterSaveCheck(t0, savedN, skipped) {
+  var t = (APP.units && APP.units.totals) ? APP.units.totals : null;
+  var skipTxt = skipped.length ? ' — و' + skipped.length + ' اتخطوا: ' + skipped.slice(0, 3).map(function (x) { return (x.unit || '') + ': ' + (x.why || ''); }).join(' · ') : '';
+  if (!t || !t0) { ufMsgSet('اتحفظ ' + savedN + ' رقم' + skipTxt, skipped.length ? 'var(--warn)' : 'var(--ok)'); return; }
+  var same = (t.missing === t0.missing && t.inferred === t0.inferred && t.confirmed === t0.confirmed);
+  if (same) {
+    ufMsgSet('قال اتحفظ ' + savedN + ' رقم بس الأرقام على الشاشة زي ما هي — الحفظ مش واصل. متكتبش تاني، سيبها وقولّي.', 'var(--bad)');
+    return;
+  }
+  var moved = t.confirmed - t0.confirmed;
+  var line = 'اتحفظ ' + savedN + ' رقم';
+  if (moved > 0) line += ' — ' + moved + ' صنف خلص وطلع من «ناقص» وبقى في «مؤكد»';
+  line += ' · مؤكد ' + nf(t.confirmed) + ' · ناقص ' + nf(t.missing) + ' · مستنتج ' + nf(t.inferred);
+  ufMsgSet(line + skipTxt, skipped.length ? 'var(--warn)' : 'var(--ok)');
+}
+
+/* الأرقام اللي لسه متحفظتش بتترجع مكانها بعد أي إعادة رسم، عشان ما تختفيش من قدامه */
+function ufReapplyPending() {
+  Object.keys(UFP).forEach(function (k) {
+    var rec = UFP[k];
+    if (!rec) return;
+    var el = document.getElementById(rec.id);
+    if (!el || el.disabled) return;
+    el.value = String(rec.count);
+    el.style.borderColor = 'var(--warn)';
+    var hint = document.getElementById(rec.id + '_h');
+    if (hint) { hint.textContent = 'يعني المعامل ' + rec.factor + ' — لسه متحفظش'; hint.style.color = 'var(--muted)'; }
+  });
+  ufPendSync();
+}
+
+/* بعد حفظ وحدة واحدة: بنحدّث حالة الصنف في الذاكرة، ولو خلص بيطلع من الفلتر الحالي */
+function ufLocalApply(code, unit, factor) {
+  var u = APP.units;
+  if (!u || !u.items) return;
+  var it = null;
+  u.items.forEach(function (x) { if (String(x.code) === String(code)) it = x; });
+  if (!it) return;
+  (it.parts || []).forEach(function (p) {
+    if (String(p.unit) === String(unit)) { p.factor = factor; p.source = 'manual'; p.boxes = Math.round((Number(p.qty) || 0) * factor * 100) / 100; }
+  });
+  var was = it.severity;
+  it.missing = (it.parts || []).filter(function (p) { return p.factor === null || p.factor === undefined; }).map(function (p) { return p.unit; });
+  it.inferred = (it.parts || []).filter(function (p) { return p.source === 'inferred'; }).map(function (p) { return p.unit; });
+  it.severity = it.missing.length ? 'missing' : (it.inferred.length ? 'inferred' : 'confirmed');
+  var t = u.totals;
+  if (t && was !== it.severity) {
+    if (was === 'missing') { t.missing = Math.max(0, t.missing - 1); if (it.severity === 'confirmed') { t.confirmed = (t.confirmed || 0) + 1; } else { t.inferred = (t.inferred || 0) + 1; } }
+    else if (was === 'inferred' && it.severity === 'confirmed') { t.inferred = Math.max(0, t.inferred - 1); t.confirmed = (t.confirmed || 0) + 1; }
+    var sumEl = document.getElementById('unitSum');
+    if (sumEl) sumEl.textContent = unitSumText(t);
+  }
+  var filt = u.filter || 'all';
+  if (filt !== 'all' && it.severity !== filt) {
+    u.items = u.items.filter(function (x) { return String(x.code) !== String(code); });
+    u.matched = Math.max(0, u.matched - 1);
+    unitsRender();
+  }
 }
 
 function ufNextField(inputId) {
@@ -2142,7 +2241,6 @@ function ufMarkSaved(inputId, unit, factor, wasMissing) {
   if (btn) btn.style.display = 'none';
   var clr = document.getElementById(inputId + '_c');
   if (clr) clr.style.display = 'inline-block';
-  ufTickCounter(wasMissing);
   ufNextField(inputId);
 }
 
@@ -2184,7 +2282,8 @@ function ufSave(code, unit, inputId) {
   if (msg) msg.textContent = 'بيتحفظ…';
   ufPost({ action: 'setUnitFactor', code: code, unit: unit, factor: f }, function (d) {
     if (msg) msg.textContent = 'اتحفظ: ' + unit + ' — العلبة فيها ' + n + ' ← المعامل ' + fnum(d.factor) + ' علبة';
-    ufMarkSaved(inputId, unit, d.factor, true);
+    ufMarkSaved(inputId, unit, d.factor, false);
+    ufLocalApply(code, unit, d.factor);
   }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
 }
 
@@ -2229,7 +2328,7 @@ function ufUse(code, unit, factor, why, inputId) {
 </script>
 <script>
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=32', { updateViaCache: 'none' }).then(function (reg) {
+  navigator.serviceWorker.register('sw.js?v=33', { updateViaCache: 'none' }).then(function (reg) {
     try { reg.update(); } catch (e) {}
   }).catch(function () {});
   var _reloaded = false;
