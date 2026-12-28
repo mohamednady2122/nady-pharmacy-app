@@ -2385,6 +2385,7 @@ function screenDebts() {
   var rows = st.data.rows || [];
   var owes = [], zeros = [];
   rows.forEach(function (c) {
+    if (c.kind === 'owner') return;   /* رصيد المالك مش مديونية عميل */
     var b = Number(c.balance);
     if (c.balance !== null && c.balance !== undefined && c.balance !== '' && isFinite(b) && b > 0) owes.push(c);
     else zeros.push(c);
