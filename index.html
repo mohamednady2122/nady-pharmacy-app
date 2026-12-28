@@ -2246,8 +2246,8 @@ function openOrder() {
                       period: (low && low.period) || (out && out.period) || null };
     if (APP.screen === 'order') render();
   };
-  jsonpGet(API_BASE + '?page=alerts&kind=low&limit=300', function (d) { low = (d && d.ok) ? d : null; fin(); });
-  jsonpGet(API_BASE + '?page=alerts&kind=out&limit=300', function (d) { out = (d && d.ok) ? d : null; fin(); });
+  jsonpGet(API_BASE + '?page=alerts&kind=low&limit=800', function (d) { low = (d && d.ok) ? d : null; fin(); });
+  jsonpGet(API_BASE + '?page=alerts&kind=out&limit=800', function (d) { out = (d && d.ok) ? d : null; fin(); });
 }
 function orderBack() { APP.screen = APP.orderBack || 'dash'; render(); }
 
@@ -2275,7 +2275,7 @@ function screenOrder() {
   (d.low || []).forEach(function (x) { all.push({ it: x, kind: 'low' }); });
   (d.out || []).forEach(function (x) { all.push({ it: x, kind: 'out' }); });
   all.sort(function (a, b) { return (b.it.avgBoxes || 0) - (a.it.avgBoxes || 0); });
-  var lowN = (d.low || []).length, outN = (d.out || []).length;
+  var lowN = d.lowN || (d.low || []).length, outN = d.outN || (d.out || []).length;
 
   h += '<div class="card-s" style="margin-top:6px">' + nf(lowN) + ' قرب يخلص · ' + nf(outN) + ' خلص'
     + (d.period && d.period.months ? ' · المعدلات على ' + nf(d.period.months) + ' شهر من الملف' : '')
