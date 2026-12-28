@@ -2042,7 +2042,7 @@ function niceMax_(v) {
   return m2 * p;
 }
 function trendChart(ms) {
-  var W = 340, H = 252, pl = 8, pr = 10, pt = 18, pb = 48;
+  var W = 340, H = 286, pl = 8, pr = 10, pt = 26, pb = 66;
   var plotW = W - pl - pr, plotH = H - pt - pb;
   var n = ms.length;
   function num(v) { return (v === null || v === undefined || v === '' || isNaN(v)) ? null : Number(v); }
@@ -2063,13 +2063,11 @@ function trendChart(ms) {
     var y = pt + plotH * f;
     svg += '<line x1="' + pl + '" y1="' + y.toFixed(1) + '" x2="' + (W - pr) + '" y2="' + y.toFixed(1) + '" stroke="#E7EDF3" stroke-width="1"/>';
   });
-  svg += '<text x="' + (W - pr) + '" y="' + (pt - 6) + '" text-anchor="end" font-size="8.5" fill="#6B7C8F">المبيعات حتى ' + nf(Math.round(maxS / 1000)) + ' ألف</text>';
-  svg += '<text x="' + pl + '" y="' + (pt - 6) + '" text-anchor="start" font-size="8.5" fill="#6B7C8F">الخطين حتى ' + nf(Math.round(maxP / 1000)) + ' ألف</text>';
   sales.forEach(function (v, i) {
     if (!(v > 0)) return;
     var y = yS(v), x = xOf(i) - bw / 2;
     svg += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (pt + plotH - y).toFixed(1)
-      + '" rx="2" fill="#2BA3A0" fill-opacity="' + (i === n - 1 ? '.55' : '.28') + '" stroke="#2BA3A0" stroke-width="1"/>';
+      + '" rx="2" fill="#2BA3A0" fill-opacity="' + (i === n - 1 ? '.62' : '.34') + '" stroke="#2BA3A0" stroke-width="1"/>';
   });
   function pathOf(arr) {
     var d = '', pen = false;
@@ -2084,17 +2082,19 @@ function trendChart(ms) {
   svg += '<path d="' + pathOf(net) + '" fill="none" stroke="#0E7C66" stroke-width="2.2" stroke-linecap="round"/>';
   net.forEach(function (v, i) { if (v !== null) svg += '<circle cx="' + xOf(i).toFixed(1) + '" cy="' + yP(v).toFixed(1) + '" r="' + (i === n - 1 ? 3.4 : 2.4) + '" fill="#0E7C66"/>'; });
   exp.forEach(function (v, i) { if (v !== null) svg += '<circle cx="' + xOf(i).toFixed(1) + '" cy="' + yP(v).toFixed(1) + '" r="2" fill="#B42318"/>'; });
+  var last = ms.reduce(function (a, b) { return String(b.month) > String(a.month) ? b : a; }, ms[0]);
+  var lastKey = String(last.month);
   ms.forEach(function (m, i) {
-    var x = xOf(i), y = H - 10;
-    svg += '<text x="' + x.toFixed(1) + '" y="' + y + '" text-anchor="end" font-size="8.5" fill="' + (i === n - 1 ? '#0B1B2B' : '#6B7C8F') + '"'
-      + ' font-weight="' + (i === n - 1 ? '700' : '400') + '" transform="rotate(-52 ' + x.toFixed(1) + ' ' + y + ')">' + esc(shortMonth(m.month)) + '</text>';
+    var x = xOf(i), y = H - 8, isLast = (String(m.month) === lastKey);
+    svg += '<text x="' + x.toFixed(1) + '" y="' + y + '" text-anchor="end" font-size="10.5" fill="' + (isLast ? '#0B1B2B' : '#5A6B7D') + '"'
+      + ' font-weight="' + (isLast ? '700' : '400') + '" transform="rotate(-52 ' + x.toFixed(1) + ' ' + y + ')">' + esc(shortMonth(m.month)) + '</text>';
   });
   svg += '</svg>';
-  var last = ms[n - 1];
   var h = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 8px;font-size:11px;color:var(--muted)">'
-    + '<span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#2BA3A0;opacity:.45"></span> المبيعات (عمود)</span>'
+    + '<span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#2BA3A0;opacity:.45"></span> المبيعات (عمود · حتى ' + nf(Math.round(maxS / 1000)) + ' ألف)</span>'
     + '<span><span style="display:inline-block;width:10px;height:3px;background:#0E7C66;vertical-align:middle"></span> صافي الربح</span>'
-    + '<span><span style="display:inline-block;width:10px;height:3px;background:#B42318;vertical-align:middle"></span> المصاريف</span></div>'
+    + '<span><span style="display:inline-block;width:10px;height:3px;background:#B42318;vertical-align:middle"></span> المصاريف</span>'
+    + '<span style="opacity:.85">(الخطين على مقياس تاني · حتى ' + nf(Math.round(maxP / 1000)) + ' ألف)</span></div>'
     + svg
     + '<div class="card-s" style="margin-top:2px;line-height:1.7">المبيعات على مقياس لوحدها لأنها بتوصل '
     + nf(Math.round(maxS / 1000)) + ' ألف، وصافي الربح والمصاريف على مقياس تاني — لو اتـرسموا على مقياس واحد المصاريف هتبقى خط ملزوق في الأرض.</div>'
