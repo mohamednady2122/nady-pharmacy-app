@@ -2042,7 +2042,7 @@ function niceMax_(v) {
   return m2 * p;
 }
 function trendChart(ms) {
-  var W = 340, H = 286, pl = 8, pr = 10, pt = 26, pb = 66;
+  var W = 340, H = 296, pl = 8, pr = 10, pt = 24, pb = 74;
   var plotW = W - pl - pr, plotH = H - pt - pb;
   var n = ms.length;
   function num(v) { return (v === null || v === undefined || v === '' || isNaN(v)) ? null : Number(v); }
@@ -2086,8 +2086,8 @@ function trendChart(ms) {
   var lastKey = String(last.month);
   ms.forEach(function (m, i) {
     var x = xOf(i), y = H - 8, isLast = (String(m.month) === lastKey);
-    svg += '<text x="' + x.toFixed(1) + '" y="' + y + '" text-anchor="end" font-size="10.5" fill="' + (isLast ? '#0B1B2B' : '#5A6B7D') + '"'
-      + ' font-weight="' + (isLast ? '700' : '400') + '" transform="rotate(-52 ' + x.toFixed(1) + ' ' + y + ')">' + esc(shortMonth(m.month)) + '</text>';
+    svg += '<text x="' + x.toFixed(1) + '" y="' + y + '" text-anchor="end" font-size="11.5" fill="' + (isLast ? '#0B1B2B' : '#3D5166') + '"'
+      + ' font-weight="' + (isLast ? '700' : '400') + '" transform="rotate(-56 ' + x.toFixed(1) + ' ' + y + ')">' + esc(shortMonth(m.month)) + '</text>';
   });
   svg += '</svg>';
   var h = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 8px;font-size:11px;color:var(--muted)">'
