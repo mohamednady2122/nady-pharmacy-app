@@ -2061,7 +2061,7 @@ function niceMax_(v) {
   return m2 * p;
 }
 function trendChart(ms) {
-  var W = 340, H = 296, pl = 8, pr = 10, pt = 24, pb = 74;
+  var W = 340, H = 304, pl = 40, pr = 40, pt = 30, pb = 64;
   var plotW = W - pl - pr, plotH = H - pt - pb;
   var n = ms.length;
   function num(v) { return (v === null || v === undefined || v === '' || isNaN(v)) ? null : Number(v); }
@@ -2072,16 +2072,22 @@ function trendChart(ms) {
   var prof = net.concat(exp).filter(function (v) { return v !== null; });
   var maxP = niceMax_(Math.max.apply(null, prof.concat([1])));
   var slot = plotW / n;
-  var bw = Math.min(15, Math.max(6, slot * 0.46));
+  var bw = Math.min(13, Math.max(5, slot * 0.5));
   function xOf(i) { return pl + plotW - slot * (i + 0.5); }
   function yS(v) { return pt + plotH * (1 - v / maxS); }
   function yP(v) { return pt + plotH * (1 - v / maxP); }
+  function k(v) { var t = v / 1000; return String(Math.round(t * 10) / 10); }
   var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block;height:auto" role="img"'
     + ' aria-label="رسم بياني للمبيعات وصافي الربح والمصاريف شهر بشهر">';
-  [0, 0.5, 1].forEach(function (f) {
+  /* خطوط أفقية: كل خط له رقم على محور المبيعات (شمال) ورقم على محور الربح (يمين) */
+  [0, 1 / 3, 2 / 3, 1].forEach(function (f) {
     var y = pt + plotH * f;
-    svg += '<line x1="' + pl + '" y1="' + y.toFixed(1) + '" x2="' + (W - pr) + '" y2="' + y.toFixed(1) + '" stroke="#E7EDF3" stroke-width="1"/>';
+    svg += '<line x1="' + pl + '" y1="' + y.toFixed(1) + '" x2="' + (W - pr) + '" y2="' + y.toFixed(1) + '" stroke="' + (f === 0 ? '#C9D5E0' : '#E7EDF3') + '" stroke-width="1"/>';
+    svg += '<text x="' + (pl - 4) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" font-size="9" fill="#2BA3A0">' + k(maxS * (1 - f)) + '</text>';
+    svg += '<text x="' + (W - pr + 4) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="start" font-size="9" fill="#0E7C66">' + k(maxP * (1 - f)) + '</text>';
   });
+  svg += '<text x="' + pl + '" y="' + (pt - 12) + '" text-anchor="end" font-size="9.5" font-weight="700" fill="#2BA3A0">المبيعات (بالألف)</text>';
+  svg += '<text x="' + (W - pr) + '" y="' + (pt - 12) + '" text-anchor="start" font-size="9.5" font-weight="700" fill="#0E7C66">الربح والمصاريف (بالألف)</text>';
   sales.forEach(function (v, i) {
     if (!(v > 0)) return;
     var y = yS(v), x = xOf(i) - bw / 2;
@@ -2099,24 +2105,26 @@ function trendChart(ms) {
   }
   svg += '<path d="' + pathOf(exp) + '" fill="none" stroke="#B42318" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>';
   svg += '<path d="' + pathOf(net) + '" fill="none" stroke="#0E7C66" stroke-width="2.2" stroke-linecap="round"/>';
-  net.forEach(function (v, i) { if (v !== null) svg += '<circle cx="' + xOf(i).toFixed(1) + '" cy="' + yP(v).toFixed(1) + '" r="' + (i === n - 1 ? 3.4 : 2.4) + '" fill="#0E7C66"/>'; });
-  exp.forEach(function (v, i) { if (v !== null) svg += '<circle cx="' + xOf(i).toFixed(1) + '" cy="' + yP(v).toFixed(1) + '" r="2" fill="#B42318"/>'; });
+  net.forEach(function (v, i) { if (v !== null) svg += '<circle cx="' + xOf(i).toFixed(1) + '" cy="' + yP(v).toFixed(1) + '" r="' + (i === n - 1 ? 3.2 : 2.2) + '" fill="#0E7C66"/>'; });
+  exp.forEach(function (v, i) { if (v !== null) svg += '<circle cx="' + xOf(i).toFixed(1) + '" cy="' + yP(v).toFixed(1) + '" r="1.8" fill="#B42318"/>'; });
   var last = ms.reduce(function (a, b) { return String(b.month) > String(a.month) ? b : a; }, ms[0]);
   var lastKey = String(last.month);
   ms.forEach(function (m, i) {
     var x = xOf(i), y = H - 8, isLast = (String(m.month) === lastKey);
-    svg += '<text x="' + x.toFixed(1) + '" y="' + y + '" text-anchor="end" font-size="11.5" fill="' + (isLast ? '#0B1B2B' : '#3D5166') + '"'
-      + ' font-weight="' + (isLast ? '700' : '400') + '" transform="rotate(-56 ' + x.toFixed(1) + ' ' + y + ')">' + esc(shortMonth(m.month)) + '</text>';
+    var mn = parseInt(String(m.month).slice(5, 7), 10);
+    var lbl = mn + '-' + shortMonth(m.month);
+    svg += '<text x="' + x.toFixed(1) + '" y="' + y + '" text-anchor="end" font-size="9.5" fill="' + (isLast ? '#0B1B2B' : '#3D5166') + '"'
+      + ' font-weight="' + (isLast ? '700' : '400') + '" transform="rotate(-60 ' + x.toFixed(1) + ' ' + y + ')">' + esc(lbl) + '</text>';
   });
   svg += '</svg>';
   var h = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 8px;font-size:11px;color:var(--muted)">'
-    + '<span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#2BA3A0;opacity:.45"></span> المبيعات (عمود · حتى ' + nf(Math.round(maxS / 1000)) + ' ألف)</span>'
+    + '<span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#2BA3A0;opacity:.45"></span> المبيعات (عمود · المحور الشمال)</span>'
     + '<span><span style="display:inline-block;width:10px;height:3px;background:#0E7C66;vertical-align:middle"></span> صافي الربح</span>'
     + '<span><span style="display:inline-block;width:10px;height:3px;background:#B42318;vertical-align:middle"></span> المصاريف</span>'
-    + '<span style="opacity:.85">(الخطين على مقياس تاني · حتى ' + nf(Math.round(maxP / 1000)) + ' ألف)</span></div>'
+    + '<span style="opacity:.85">(الخطين على المحور اليمين)</span></div>'
     + svg
-    + '<div class="card-s" style="margin-top:2px;line-height:1.7">المبيعات على مقياس لوحدها لأنها بتوصل '
-    + nf(Math.round(maxS / 1000)) + ' ألف، وصافي الربح والمصاريف على مقياس تاني — لو اتـرسموا على مقياس واحد المصاريف هتبقى خط ملزوق في الأرض.</div>'
+    + '<div class="card-s" style="margin-top:2px;line-height:1.7">الأرقام على الشمال للمبيعات، وعلى اليمين لصافي الربح والمصاريف — مقياسين مختلفين على نفس الخطوط. '
+    + 'لو الاتنين على مقياس واحد المصاريف هتبقى خط ملزوق في الأرض.</div>'
     + '<div class="card-s" style="margin-top:4px;line-height:1.7;font-weight:700;color:var(--ink)">آخر شهر: ' + esc(monthName(last.month))
     + ' — مبيعات ' + egp(last.sales) + ' · صافي ' + egp(last.netProfit) + ' · مصاريف ' + egp(last.expenses) + '</div>';
   return h;
