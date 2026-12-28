@@ -245,7 +245,7 @@ function load(attempt) {
   var log = [];
 
   var finishOk = function (d) {
-    APP.data = d; APP.loading = false; APP.error = ''; APP.stale = ''; APP.fromCache = '';
+    APP.data = d; APP.loading = false; APP.error = ''; APP.stale = ''; APP.fromCache = ''; APP.lockTried = 0;
     APP.partial = d && d.partial ? 'بيانات جزئية — الطريق الأساسي مش راضي يرد، دي الأرقام اللي وصلت من الشيت مباشرة.' : '';
     saveCache(d);
     render();
@@ -269,7 +269,11 @@ function load(attempt) {
     var el = document.createElement('script');
     window[cbName] = function (d) {
       if (done) return; done = true;
-      if (d && d.locked) { lockOut(); return; }
+      if (d && d.locked) {
+        /* رفض واحد مش دليل: بنحاول تاني قبل ما نمسح الكود والنسخة المحفوظة */
+        if (!APP.lockTried) { APP.lockTried = 1; setTimeout(function () { load(); }, 1500); return; }
+        lockOut(); return;
+      }
       cb(d && d.ok !== false ? d : null, 'jsonp: رد بدون ok');
     };
     el.onerror = function () { if (done) return; done = true; cb(null, 'jsonp: فشل تحميل السكربت بعد ' + (Date.now() - t0) + 'ms'); };
@@ -289,7 +293,9 @@ function load(attempt) {
         clearTimeout(to);
         if (!r.ok) { cb(null, 'fetch: رد ' + r.status); return; }
         return r.text().then(function (t) {
-          try { var d = JSON.parse(t); if (d && d.locked) { lockOut(); return; } cb(d && d.ok !== false ? d : null, 'fetch: JSON بدون ok'); }
+          try { var d = JSON.parse(t); if (d && d.locked) {
+            if (!APP.lockTried) { APP.lockTried = 1; setTimeout(function () { load(); }, 1500); return; }
+            lockOut(); return; } cb(d && d.ok !== false ? d : null, 'fetch: JSON بدون ok'); }
           catch (e) { cb(null, 'fetch: الرد مش JSON (' + t.slice(0, 40).replace(/\s+/g, ' ') + ')'); }
         });
       })
