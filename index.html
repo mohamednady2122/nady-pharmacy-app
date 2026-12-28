@@ -2359,12 +2359,23 @@ function loadDebts() {
   });
 }
 
-function debtRow(c) {
+function debtShare(c, snap) {
+  var b = Number(c.balance);
+  var has = (c.balance !== null && c.balance !== undefined && c.balance !== '' && isFinite(b));
+  var txt = 'صيدلية نادي — كشف حساب\n' + (c.name || ('كود ' + c.code))
+    + '\nالرصيد: ' + (has ? egp2(b) : '—') + ' ج.م'
+    + (snap ? ('\nتاريخ: ' + snap) : '');
+  return 'https://wa.me/?text=' + encodeURIComponent(txt);
+}
+
+function debtRow(c, snap) {
   var b = Number(c.balance);
   var has = (c.balance !== null && c.balance !== undefined && c.balance !== '' && isFinite(b));
   return '<div class="row"><div class="row-main">'
     + '<div class="row-t">' + esc(c.name || ('كود ' + c.code)) + '</div>'
     + '<div class="row-s">كود ' + esc(c.code) + '</div></div>'
+    + '<a class="mchip" style="flex:0 0 auto;margin-inline-end:8px;padding:6px 10px;text-decoration:none" '
+    + 'href="' + debtShare(c, snap) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">واتساب</a>'
     + '<div class="row-v"><b>' + (has ? egp2(b) : '—') + '</b><span>ج.م</span></div></div>';
 }
 
@@ -2405,12 +2416,12 @@ function screenDebts() {
   }
 
   h += owes.length
-    ? '<div style="margin-top:6px">' + owes.map(debtRow).join('') + '</div>'
+    ? '<div style="margin-top:6px">' + owes.map(function(c){return debtRow(c, st.data.snapshot);}).join('') + '</div>'
     : '<div class="empty"><div class="empty-t">مفيش حد عليه فلوس</div><div class="empty-s">كل الأرصدة صفر.</div></div>';
 
   if (zeros.length) {
     h += '<div class="card-s" style="margin-top:14px">مسددين (' + nf(zeros.length) + ')</div>'
-      + '<div style="margin-top:6px;opacity:.7">' + zeros.map(debtRow).join('') + '</div>';
+      + '<div style="margin-top:6px;opacity:.7">' + zeros.map(function(c){return debtRow(c, st.data.snapshot);}).join('') + '</div>';
   }
   return h + '</div>';
 }
