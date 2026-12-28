@@ -897,8 +897,18 @@ function screenRates() {
       })()
     + (r && r.stockDate ? '<div style="font-size:11.5px;opacity:.88;margin-top:6px">المخزون بتاريخ ' + esc(r.stockDate) + '</div>' : '')
     + '</div>';
+  var chips = '';
+  if (r && r.period && r.period.start && r.period.end) {
+    var mks = ratesMonths(r.period.start, r.period.end).slice().reverse();
+    chips = '<div class="months">'
+      + '<button class="mchip' + ((APP.rmonth || 'all') === 'all' ? ' on' : '') + '" onclick="ratesPickMonth(\'all\')">الكل</button>'
+      + mks.map(function (m) {
+          return '<button class="mchip' + (APP.rmonth === m ? ' on' : '') + '" onclick="ratesPickMonth(\'' + m + '\')">' + esc(monthName(m)) + '</button>';
+        }).join('') + '</div>';
+  }
   h += '<div class="card" style="margin-top:0">'
-    + '<div class="search"><input id="ratesq" value="' + esc(APP.rq || '') + '" placeholder="اكتب اسم الصنف أو الكود" '
+    + chips
+    + '<div class="search" style="margin-top:10px"><input id="ratesq" value="' + esc(APP.rq || '') + '" placeholder="اكتب اسم الصنف أو الكود" '
     + 'oninput="ratesTyped(this.value)" style="border:0;outline:0;flex:1;font-size:13px;background:transparent"></div>'
     + (r ? ratesCoverageHtml() : '')
     + '<div id="rateslist" style="margin-top:8px">' + (r ? ratesListHtml() : '<div class="card-s">بيحمّل…</div>') + '</div>'
@@ -954,6 +964,7 @@ function ratesRow(it, i) {
       + (it.months === 1 ? ' (شهر واحد بس)' : '')
       + ' · مخزون ' + stockTxt + unit
       + ' · تغطية ' + coverTxt + ' شهر'
+      + (it.peak ? ' · أعلى شهر ' + nf(it.peak, 2) + ' علبة' + (it.peakMonth ? ' في ' + monthName(it.peakMonth) : '') : '')
       + (it.work ? '<br>' + esc(String(it.work).replace(/One Unit/gi, 'وحدة')) : '') + '</div></div>'
     + '<div class="row-v"><b>' + nf(it.avg, 2) + '</b><span>متوسط/شهر</span></div></div>';
 }
@@ -973,7 +984,48 @@ function ratesCoverageHtml() {
   return h + '</div>';
 }
 
+function ratesMonths(a, b) {
+  var out = [], i = mIdx2(a), e = mIdx2(b);
+  if (!(i >= 0) || !(e >= i)) return out;
+  for (var k = i; k <= e; k++) out.push(Math.floor(k / 12) + '-' + ('0' + ((k % 12) + 1)).slice(-2));
+  return out;
+}
+function mIdx2(k) {
+  var p = String(k || '').split('-');
+  var y = Number(p[0]) || 0, m = Number(p[1]) || 0;
+  return m > 0 ? (y * 12 + (m - 1)) : -1;
+}
+function ratesPickMonth(m) {
+  APP.rmonth = m;
+  if (m === 'all') { APP.rmdata = null; render(); return; }
+  APP.rmdata = null; render();
+  jsonpGet(API_BASE + '?page=ratesMonth&m=' + encodeURIComponent(m), function (d) {
+    if (d && d.ok) APP.rmdata = d;
+    render();
+  });
+}
+
+function ratesMonthHtml() {
+  var d = APP.rmdata;
+  if (!d) return '<div class="card-s">بيحمّل شهر ' + esc(monthName(APP.rmonth)) + '…</div>';
+  var q = String(APP.rq || '').trim().toLowerCase();
+  var list = (d.items || []).filter(function (it) {
+    return !q || String(it.name || '').toLowerCase().indexOf(q) >= 0 || String(it.code || '').indexOf(q) >= 0;
+  }).slice(0, 40);
+  if (!list.length) return '<div class="card-s">مفيش أصناف بالاسم ده في ' + esc(monthName(APP.rmonth)) + '</div>';
+  return '<div class="card-s" style="margin-bottom:6px">' + nf(d.total) + ' صنف اتباع في ' + esc(monthName(APP.rmonth))
+    + ' — مرتّبين بالعلب اللي اتباعت في الشهر ده</div>'
+    + list.map(function (it, i) {
+        return '<div class="row"><div class="row-main">'
+          + '<div class="row-t">' + (i + 1) + ' · ' + esc(it.name || it.code) + '</div>'
+          + '<div class="row-s">كود ' + esc(it.code || '—') + ' · مباع ' + nf(it.boxes, 2) + ' علبة في ' + esc(monthName(APP.rmonth))
+          + ' · قيمة ' + egp(it.value) + ' ج.م · ' + nf(it.occ) + ' مرة بيع</div></div>'
+          + '<div class="row-v"><b>' + nf(it.boxes, 2) + '</b><span>معدل الشهر</span></div></div>';
+      }).join('');
+}
+
 function ratesListHtml() {
+  if (APP.rmonth && APP.rmonth !== 'all') return ratesMonthHtml();
   var r = APP.rates || {};
   var all = r.meds || [];
   var q = String(APP.rq || '').trim().toLowerCase();
@@ -2341,7 +2393,7 @@ function ufUse(code, unit, factor, why, inputId) {
 </script>
 <script>
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=36', { updateViaCache: 'none' }).then(function (reg) {
+  navigator.serviceWorker.register('sw.js?v=37', { updateViaCache: 'none' }).then(function (reg) {
     try { reg.update(); } catch (e) {}
   }).catch(function () {});
   var _reloaded = false;
