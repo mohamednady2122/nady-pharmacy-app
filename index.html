@@ -1642,9 +1642,16 @@ function screenReports() {
     h += '<div class="card"><div class="card-h"><div class="card-t">ملخص شهري</div><div class="card-s">آخر ' + d.monthly.length + ' شهور</div></div>'
       + d.monthly.slice().reverse().map(function (m) {
         return '<div class="row"><div class="row-main"><div class="row-t">' + esc(monthName(m.month)) + '</div>'
-          + '<div class="row-s">' + (m.netProfit === null || m.netProfit === undefined
-              ? (m.netWhy ? 'صافي الربح مش متاح — ' + esc(m.netWhy) : 'صافي الربح مش متاح')
-              : 'صافي الربح ' + egp(m.netProfit) + (m.cogsSource === 'report' ? ' · تكلفة فعلية من تقرير e-Stock' : ' · ق ر ' + egp(m.qr) + ' − مصاريف ' + egp(m.expenses))) + '</div></div>'
+          + '<div class="row-s">' + (function () {
+              if (m.netProfit === null || m.netProfit === undefined) return (m.netWhy ? 'صافي الربح مش متاح — ' + esc(m.netWhy) : 'صافي الربح مش متاح');
+              var g = (m.grossProfit !== null && m.grossProfit !== undefined) ? m.grossProfit
+                    : ((m.expenses !== null && m.expenses !== undefined) ? (m.netProfit + m.expenses) : null);
+              var gLine = 'الربح الإجمالي ' + egp(g) + (m.cogsSource === 'report' ? ' · تكلفة فعلية من تقرير e-Stock' : '');
+              var nLine = 'صافي الربح ' + egp(m.netProfit) + ((m.expenses !== null && m.expenses !== undefined && m.expenses !== 0)
+                  ? ' · بعد مصاريف ' + egp(m.expenses)
+                  : ' · على المصاريف المسجّلة — مفيش مصاريف مسجلة الشهر ده');
+              return gLine + '<br>' + nLine;
+            })() + '</div></div>'
           + '<div class="row-v"><b>' + egp(m.sales) + '</b><span>مبيعات</span></div></div>';
       }).join('') + '</div>';
   }
@@ -2015,6 +2022,41 @@ function openUnits(f) {
   unitsLoad(true);
 }
 function unitsBack() { APP.screen = 'reports'; render(); }
+
+/* ---------- المقارنة والاتجاه ---------- */
+function openTrend() { APP.screen = 'trend'; render(); }
+function trendBack() { APP.screen = 'reports'; render(); }
+
+function trendGross(m) {
+  if (m.grossProfit !== null && m.grossProfit !== undefined) return m.grossProfit;
+  if (m.netProfit !== null && m.netProfit !== undefined && m.expenses !== null && m.expenses !== undefined) return m.netProfit + m.expenses;
+  return null;
+}
+
+function screenTrend() {
+  var d = APP.data || {};
+  var ms = (d.monthly || []).slice().reverse();
+  var h = '<div class="card" style="margin-top:0"><div class="row" style="border:0;padding:2px 0;cursor:pointer" onclick="trendBack()">'
+    + '<div class="row-main"><div class="row-t">‹ رجوع</div><div class="row-s">المقارنة والاتجاه</div></div></div></div>';
+  if (!ms.length) {
+    h += emptyCard('لا توجد شهور بعد', 'تظهر المقارنة بعد أول شهر فيه مبيعات.');
+    return h;
+  }
+  h += '<div class="card"><div class="card-h"><div class="card-t">الشهور جنب بعضها</div><div class="card-s">'
+    + nf(ms.length) + ' شهر — مبيعات وربح إجمالي وصافي</div></div>'
+    + ms.map(function (m) {
+        var g = trendGross(m);
+        return '<div class="row"><div class="row-main"><div class="row-t">' + esc(monthName(m.month)) + '</div>'
+          + '<div class="row-s">المبيعات ' + egp(m.sales)
+          + '<br>الربح الإجمالي ' + egp(g)
+          + '<br>صافي الربح ' + ((m.netProfit === null || m.netProfit === undefined) ? '—' : egp(m.netProfit))
+          + ((m.expenses === null || m.expenses === undefined || m.expenses === 0) ? ' · على المصاريف المسجّلة (مفيش مصاريف مسجلة)' : ' · بعد مصاريف ' + egp(m.expenses))
+          + '</div></div>'
+          + '<div class="row-v">' + deltaChip(m.salesChangePct) + '</div></div>';
+      }).join('') + '</div>';
+  return h;
+}
+
 
 function unitSumText(t) {
   if (!t || !t.items) return '';
