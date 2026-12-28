@@ -473,6 +473,7 @@ function screenBody() {
   if (APP.screen === 'alerts') return screenAlerts();
   if (APP.screen === 'order') return screenOrder();
   if (APP.screen === 'find') return screenFind();
+  if (APP.screen === 'debts') return screenDebts();
   if (APP.screen === 'items') return screenItems();
   if (APP.screen === 'stock') return screenStock();
   if (APP.screen === 'rates') return screenRates();
@@ -645,6 +646,7 @@ function screenDash() {
   }
 
   h += openMonthNotice(d);
+  h += '<button class="mchip" style="width:100%;padding:11px 8px;margin-top:10px" onclick="openDebts()">العملاء والمديونيات</button>';
 
   var last6 = (d.monthly || []).slice(-6);
   h += '<div class="card"><div class="card-h"><div class="card-t">' + (last6.length > 1 ? 'المبيعات آخر ' + last6.length + ' شهور' : 'المبيعات الشهرية') + '</div>'
@@ -2315,12 +2317,88 @@ function screenFind() {
     var its = f.res.items || [];
     if (!its.length) {
       h += '<div class="empty"><div class="empty-t">مفيش صنف بالاسم أو الكود ده</div>'
-        + '<div class="empty-s">جرّب كلمة أقصر، أو ابحث بالكود.</div></div>';
+        + '<div class="empty-s">جرّب كلمة أقصر، أو ابحث بالكود، أو اكتب الاسم بالإنجليزي.</div></div>';
     } else {
       h += '<div class="card-s" style="margin-top:10px">' + nf(f.res.total) + ' نتيجة'
         + (f.res.total > its.length ? ' — بيظهر أول ' + nf(its.length) : '') + '</div>'
         + '<div style="margin-top:6px">' + its.map(findRow).join('') + '</div>';
     }
+  }
+  return h + '</div>';
+}
+
+/* ---------- العملاء والمديونيات: من تبويب CustomerBalances، ورصيد المالك مستثنى ---------- */
+function openDebts() {
+  if (APP.screen !== 'debts') APP.debtsBack = APP.screen || 'dash';
+  APP.screen = 'debts';
+  if (!APP.debts) { APP.debts = { busy: true, err: '', data: null }; loadDebts(); }
+  render();
+}
+function debtsBack() { APP.screen = APP.debtsBack || 'dash'; render(); }
+
+function loadDebts() {
+  APP.debts = APP.debts || { busy: true, err: '', data: null };
+  APP.debts.busy = true; APP.debts.err = '';
+  render();
+  jsonpGet(API_BASE + '?page=custBals', function (d) {
+    APP.debts.busy = false;
+    if (!d || d.error) { APP.debts.err = (d && d.error) || 'مقدرتش أقرأ أرصدة العملاء دلوقتي'; render(); return; }
+    APP.debts.data = d;
+    render();
+  });
+}
+
+function debtRow(c) {
+  var b = Number(c.balance);
+  var has = (c.balance !== null && c.balance !== undefined && c.balance !== '' && isFinite(b));
+  return '<div class="row"><div class="row-main">'
+    + '<div class="row-t">' + esc(c.name || ('كود ' + c.code)) + '</div>'
+    + '<div class="row-s">كود ' + esc(c.code) + '</div></div>'
+    + '<div class="row-v"><b>' + (has ? egp2(b) : '—') + '</b><span>ج.م</span></div></div>';
+}
+
+function screenDebts() {
+  var st = APP.debts || { busy: true, err: '', data: null };
+  var h = '<div class="card" style="margin-top:0"><div class="card-h" style="align-items:flex-start">'
+    + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">العملاء والمديونيات</div>'
+    + '<div class="card-s" style="margin-top:3px">من تصدير العملاء'
+    + (st.data && st.data.snapshot ? (' · ' + esc(st.data.snapshot)) : '') + '</div></div>'
+    + '<button class="mchip" onclick="debtsBack()">رجوع</button></div>';
+
+  if (st.err) {
+    return h + '<div class="card-s" style="color:var(--bad);margin-top:10px">' + esc(st.err) + '</div>'
+      + '<button class="mchip" style="width:100%;margin-top:10px" onclick="loadDebts()">جرّب تاني</button></div>';
+  }
+  if (st.busy || !st.data) return h + '<div class="card-s" style="margin-top:10px">بيقرأ أرصدة العملاء…</div></div>';
+
+  var rows = st.data.rows || [];
+  var owes = [], zeros = [];
+  rows.forEach(function (c) {
+    var b = Number(c.balance);
+    if (c.balance !== null && c.balance !== undefined && c.balance !== '' && isFinite(b) && b > 0) owes.push(c);
+    else zeros.push(c);
+  });
+  owes.sort(function (a, b) { return Number(b.balance) - Number(a.balance); });
+
+  if (owes.length) {
+    h += '<div class="card-s" style="margin-top:10px"><b>' + nf(owes.length) + ' عميل عليهم فلوس</b>'
+      + ' · إجمالي ' + egp2(st.data.total) + ' ج.م</div>';
+  } else {
+    h += '<div class="card-s" style="margin-top:10px">مفيش عملاء عليهم فلوس</div>';
+  }
+  var ownerT = Number(st.data.ownerTotal);
+  if (isFinite(ownerT) && ownerT > 0) {
+    h += '<div class="card-s" style="margin-top:6px;color:var(--muted)">رصيد المالك ' + egp2(ownerT)
+      + ' ج.م — مستثنى من القايمة لأنه مش مديونية عميل</div>';
+  }
+
+  h += owes.length
+    ? '<div style="margin-top:6px">' + owes.map(debtRow).join('') + '</div>'
+    : '<div class="empty"><div class="empty-t">مفيش حد عليه فلوس</div><div class="empty-s">كل الأرصدة صفر.</div></div>';
+
+  if (zeros.length) {
+    h += '<div class="card-s" style="margin-top:14px">مسددين (' + nf(zeros.length) + ')</div>'
+      + '<div style="margin-top:6px;opacity:.7">' + zeros.map(debtRow).join('') + '</div>';
   }
   return h + '</div>';
 }
