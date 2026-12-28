@@ -173,8 +173,8 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '5.6 — 2026-12-27';
-var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '' };
+var APP_VERSION = '5.7 — 2026-12-28';
+var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 
@@ -886,7 +886,7 @@ function screenRates() {
   var r = APP.rates || null;
   var h = '<div class="card" style="margin-top:0;background:linear-gradient(150deg,#00306F,#004A93);border:0;color:#fff">'
     + '<div class="card-s" style="color:rgba(255,255,255,.75)">معدلات</div>'
-    + '<div style="font-size:16px;font-weight:800;margin-top:4px">أدوية بس — أعلى الأصناف بالعلب</div>'
+    + '<div style="font-size:16px;font-weight:800;margin-top:4px">أعلى الأصناف بالعلب</div>'
     + '<div style="font-size:11.5px;opacity:.88;margin-top:6px;line-height:1.7">'
     + (function () {
         var pr = (r && r.period) ? r.period : null;
@@ -906,8 +906,15 @@ function screenRates() {
           return '<button class="mchip' + (APP.rmonth === m ? ' on' : '') + '" onclick="ratesPickMonth(\'' + m + '\')">' + esc(monthName(m)) + '</button>';
         }).join('') + '</div>';
   }
+  var clsRow = '';
+  if (r) {
+    clsRow = '<div class="months" style="margin-top:2px">'
+      + '<button class="mchip' + (APP.rcls === 'nonmed' ? '' : ' on') + '" onclick="ratesPickCls(\'med\')">أدوية</button>'
+      + '<button class="mchip' + (APP.rcls === 'nonmed' ? ' on' : '') + '" onclick="ratesPickCls(\'nonmed\')">غير أدوية</button>'
+      + '</div>';
+  }
   h += '<div class="card" style="margin-top:0">'
-    + chips
+    + chips + clsRow
     + '<div class="search" style="margin-top:10px"><input id="ratesq" value="' + esc(APP.rq || '') + '" placeholder="اكتب اسم الصنف أو الكود" '
     + 'oninput="ratesTyped(this.value)" style="border:0;outline:0;flex:1;font-size:13px;background:transparent"></div>'
     + (r ? ratesCoverageHtml() : '')
@@ -972,15 +979,21 @@ function ratesRow(it, i) {
 function ratesCoverageHtml() {
   var r = APP.rates || {};
   var c = r.counts || {};
-  var unknown = c.unknownBoxes || 0;
-  var review = (r.review || []).length;
+  var nonmed = (APP.rcls === 'nonmed');
+  var unknown = nonmed ? (c.unknownNonmed || 0) : (c.unknownMed || c.unknownBoxes || 0);
+  var review = nonmed ? (c.reviewNonmed || 0) : (c.reviewMed || (r.review || []).length);
   var when = r.mapSource ? esc(r.mapSource) : '';
   var bits = [];
   if (unknown) bits.push(nf(unknown) + ' صنف حجم علبته مش معروف');
   if (review) bits.push(nf(review) + ' محتاج مراجعة (سعرين لنفس الوحدة أو الاسم والسعر مختلفين)');
   var h = '<div class="card-s" style="line-height:1.7;margin-bottom:6px;background:rgba(0,48,111,.05);padding:7px 8px;border-radius:8px">'
     + 'خريطة العلب على مبيعات' + (when ? ' ' + when : '') + ' — أي بيع بعد كده مش داخل القائمة.';
+  h += ' التصنيف من ملفات المخزون بتاعة صاحب الصيدلية (أدوية / غير أدوية)، مش تخمين من الاسم.';
   if (bits.length) h += ' ومش داخلين الترتيب: ' + bits.join(' و') + '.';
+  h += '<br>' + (nonmed
+    ? ('شايفين دلوقتي <b>غير الأدوية</b> — ' + nf(c.nonmed || 0) + ' صنف. الأدوية (' + nf(c.meds || 0) + ') مستبعدة.')
+    : ('شايفين دلوقتي <b>الأدوية</b> — ' + nf(c.meds || 0) + ' صنف. غير الأدوية (' + nf(c.nonmed || 0) + ') مستبعدة.'))
+    + ' بنود الخدمة مش في الناحيتين.';
   return h + '</div>';
 }
 
@@ -995,11 +1008,22 @@ function mIdx2(k) {
   var y = Number(p[0]) || 0, m = Number(p[1]) || 0;
   return m > 0 ? (y * 12 + (m - 1)) : -1;
 }
+function ratesPickCls(c) {
+  var want = c === 'nonmed' ? 'nonmed' : 'med';
+  if ((APP.rcls || 'med') === want) return;
+  APP.rcls = want;
+  APP.rmdata = null;
+  render();
+  if (APP.rmonth && APP.rmonth !== 'all') ratesPickMonth(APP.rmonth);
+}
+
+function ratesClsParam() { return (APP.rcls === 'nonmed') ? 'nonmed' : 'med'; }
+
 function ratesPickMonth(m) {
   APP.rmonth = m;
   if (m === 'all') { APP.rmdata = null; render(); return; }
   APP.rmdata = null; render();
-  jsonpGet(API_BASE + '?page=ratesMonth&m=' + encodeURIComponent(m), function (d) {
+  jsonpGet(API_BASE + '?page=ratesMonth&m=' + encodeURIComponent(m) + '&cls=' + ratesClsParam(), function (d) {
     if (d && d.ok) APP.rmdata = d;
     render();
   });
@@ -1012,9 +1036,12 @@ function ratesMonthHtml() {
   var list = (d.items || []).filter(function (it) {
     return !q || String(it.name || '').toLowerCase().indexOf(q) >= 0 || String(it.code || '').indexOf(q) >= 0;
   }).slice(0, 40);
-  if (!list.length) return '<div class="card-s">مفيش أصناف بالاسم ده في ' + esc(monthName(APP.rmonth)) + '</div>';
-  return '<div class="card-s" style="margin-bottom:6px">' + nf(d.total) + ' صنف اتباع في ' + esc(monthName(APP.rmonth))
-    + ' — مرتّبين بالعلب اللي اتباعت في الشهر ده</div>'
+  var side = (APP.rcls === 'nonmed') ? 'غير أدوية' : 'أدوية';
+  if (!list.length) return '<div class="card-s">مفيش أصناف ' + side + ' بالاسم ده في ' + esc(monthName(APP.rmonth)) + '</div>';
+  return '<div class="card-s" style="margin-bottom:6px">' + nf(d.total) + ' صنف ' + side + ' اتباع في ' + esc(monthName(APP.rmonth))
+    + ' — مرتّبين بالعلب اللي اتباعت في الشهر ده'
+    + (d.excluded ? '<br>ومش داخلين: ' + nf(d.excluded) + ' صنف ' + ((APP.rcls === 'nonmed') ? 'دواء' : 'غير دواء أو بند خدمة') : '')
+    + '</div>'
     + list.map(function (it, i) {
         return '<div class="row"><div class="row-main">'
           + '<div class="row-t">' + (i + 1) + ' · ' + esc(it.name || it.code) + '</div>'
@@ -1027,17 +1054,22 @@ function ratesMonthHtml() {
 function ratesListHtml() {
   if (APP.rmonth && APP.rmonth !== 'all') return ratesMonthHtml();
   var r = APP.rates || {};
-  var all = r.meds || [];
+  var nonmed = (APP.rcls === 'nonmed');
+  var all = (nonmed ? (r.nonmed || []) : (r.meds || []));
   var q = String(APP.rq || '').trim().toLowerCase();
+  var cap = nonmed ? 10 : 30;
   var list, note;
   if (q) {
-    list = all.filter(function (it) {
+    var matched = all.filter(function (it) {
       return String(it.name || '').toLowerCase().indexOf(q) >= 0 || String(it.code || '').indexOf(q) >= 0;
-    }).slice(0, 40);
-    note = list.length ? (nf(list.length) + ' نتيجة') : 'مفيش صنف بالاسم أو الكود ده في الأدوية';
+    });
+    list = matched.slice(0, 40);
+    note = matched.length
+      ? (nf(matched.length) + ' نتيجة' + (matched.length > 40 ? ' — بنعرض أول 40' : ''))
+      : ('مفيش صنف بالاسم أو الكود ده في ' + (nonmed ? 'غير الأدوية' : 'الأدوية'));
   } else {
-    list = all.slice(0, 20);
-    note = 'أعلى ' + nf(list.length) + ' صنف بالعلب من ' + nf(all.length) + ' صنف دواء اتباع';
+    list = all.slice(0, cap);
+    note = 'أعلى ' + nf(list.length) + ' صنف بالعلب من ' + nf(all.length) + (nonmed ? ' صنف غير دواء' : ' صنف دواء') + ' اتباع';
   }
   var h = '<div class="card-s" style="margin-bottom:6px">' + note + '</div>';
   if (!list.length) return h;
