@@ -2336,13 +2336,24 @@ function openDebts() {
 }
 function debtsBack() { APP.screen = APP.debtsBack || 'dash'; render(); }
 
+/* قراءة JSON عادية (مش JSONP) — الصفحات اللي السيرفر بيرجّعها JSON خام */
+function getJson(page, cb) {
+  var url = keyWith(API_BASE + '?page=' + page + '&t=' + Date.now());
+  fetch(url, { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) { cb(null, 'رد ' + r.status); return; }
+    return r.text().then(function (t) {
+      try { cb(JSON.parse(t), null); } catch (e) { cb(null, 'الرد مش مقروء'); }
+    });
+  }).catch(function (e) { cb(null, (e && e.message) || 'فشل الاتصال'); });
+}
+
 function loadDebts() {
   APP.debts = APP.debts || { busy: true, err: '', data: null };
   APP.debts.busy = true; APP.debts.err = '';
   render();
-  jsonpGet(API_BASE + '?page=custBals', function (d) {
+  getJson('custBals', function (d, why) {
     APP.debts.busy = false;
-    if (!d || d.error) { APP.debts.err = (d && d.error) || 'مقدرتش أقرأ أرصدة العملاء دلوقتي'; render(); return; }
+    if (!d || d.error) { APP.debts.err = (d && d.error) || why || 'مقدرتش أقرأ أرصدة العملاء دلوقتي'; render(); return; }
     APP.debts.data = d;
     render();
   });
