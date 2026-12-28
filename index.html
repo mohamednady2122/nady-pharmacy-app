@@ -884,15 +884,16 @@ function screenRates() {
   var r = APP.rates || null;
   var h = '<div class="card" style="margin-top:0;background:linear-gradient(150deg,#00306F,#004A93);border:0;color:#fff">'
     + '<div class="card-s" style="color:rgba(255,255,255,.75)">معدلات</div>'
-    + '<div style="font-size:16px;font-weight:800;margin-top:4px">أدوية بس — أعلى الأصناف مبيعاً</div>'
+    + '<div style="font-size:16px;font-weight:800;margin-top:4px">أدوية بس — أعلى الأصناف بالعلب</div>'
     + '<div style="font-size:11.5px;opacity:.88;margin-top:8px;line-height:1.75">'
     + 'متوسط الشهر = الكمية المباعة ÷ عدد الشهور اللي الصنف اتباع فيها فعلاً.<br>'
-    + 'المخزون بوحدة تصدير المخزون زي ما هي بالظبط (بالكسور)، مش محوّلة.</div>'
+    + 'المبيعات اتحوّلت لعلب: كل صنف بسعر وحدته، والعلبة هي الأساس. المخزون بالعلب زي ما هو في تصدير المخزون.</div>'
     + (r && r.stockDate ? '<div style="font-size:11.5px;opacity:.88;margin-top:6px">المخزون بتاريخ ' + esc(r.stockDate) + '</div>' : '')
     + '</div>';
   h += '<div class="card" style="margin-top:0">'
     + '<div class="search"><input id="ratesq" value="' + esc(APP.rq || '') + '" placeholder="اكتب اسم الصنف أو الكود" '
     + 'oninput="ratesTyped(this.value)" style="border:0;outline:0;flex:1;font-size:13px;background:transparent"></div>'
+    + (r ? ratesCoverageHtml() : '')
     + '<div id="rateslist" style="margin-top:8px">' + (r ? ratesListHtml() : '<div class="card-s">بيحمّل…</div>') + '</div>'
     + '</div>';
   h += '<div id="ratesun">' + (r ? ratesUnclassHtml() : '') + '</div>';
@@ -929,11 +930,32 @@ function ratesRow(it, i) {
   return '<div class="row"><div class="row-main">'
     + '<div class="row-t">' + (i ? '<span style="opacity:.5;font-weight:600">' + i + ' · </span>' : '') + esc(it.name || it.code) + '</div>'
     + '<div class="row-s">كود ' + esc(it.code || '—')
-      + ' · مباع ' + nf(it.qty, 2) + ' في ' + nf(it.months) + ' شهر'
+      + ' · مباع ' + nf(it.boxes, 2) + ' علبة في ' + nf(it.months) + ' شهر'
       + (it.months === 1 ? ' (شهر واحد بس)' : '')
       + ' · مخزون ' + stockTxt + unit
-      + ' · تغطية ' + coverTxt + ' شهر</div></div>'
+      + ' · تغطية ' + coverTxt + ' شهر'
+      + (it.work ? '<br>' + esc(it.work) : '') + '</div></div>'
     + '<div class="row-v"><b>' + nf(it.avg, 2) + '</b><span>متوسط/شهر</span></div></div>';
+}
+
+function ratesCoverageHtml() {
+  var r = APP.rates || {};
+  var c = r.counts || {};
+  var unknown = c.unknownBoxes || 0;
+  var review = (r.review || []).length;
+  var when = r.mapSource ? esc(r.mapSource) : '';
+  var h = '<div class="card-s" style="line-height:1.8;margin-bottom:8px;background:rgba(0,48,111,.05);padding:8px;border-radius:8px">'
+    + '<b>خريطة العلب محدّثة على ملف المبيعات' + (when ? ' ' + when : '') + '.</b><br>'
+    + 'أي مبيعات بعد كده مش داخلة في القائمة دي لحد ما الخريطة تتحدّث — يعني صنف جديد اتباع بعد التاريخ ده مش هيظهر هنا.</div>';
+  if (unknown || review) {
+    h += '<div class="card-s" style="line-height:1.8;margin-bottom:8px;background:rgba(180,60,0,.06);padding:8px;border-radius:8px">'
+      + '<b>مش داخلين القائمة:</b> '
+      + (unknown ? nf(unknown) + ' صنف مش معروف حجم علبته (مفيش حجم في الاسم ولا سعر وحدة يميّزه)' : '')
+      + (unknown && review ? ' · ' : '')
+      + (review ? nf(review) + ' صنف محتاج مراجعة (سعرين مختلفين لنفس الوحدة)' : '')
+      + '. الأصناف دي متسابة بره الترتيب عن قصد — مش متخمّنة.</div>';
+  }
+  return h;
 }
 
 function ratesListHtml() {
@@ -948,7 +970,7 @@ function ratesListHtml() {
     note = list.length ? (nf(list.length) + ' نتيجة') : 'مفيش صنف بالاسم أو الكود ده في الأدوية';
   } else {
     list = all.slice(0, 20);
-    note = 'أعلى ' + nf(list.length) + ' صنف بالمبيع من ' + nf(all.length) + ' صنف دواء اتباع';
+    note = 'أعلى ' + nf(list.length) + ' صنف بالعلب من ' + nf(all.length) + ' صنف دواء اتباع';
   }
   var h = '<div class="card-s" style="margin-bottom:6px">' + note + '</div>';
   if (!list.length) return h;
