@@ -2025,8 +2025,8 @@ function unitItemCard(it) {
              + '<input id="' + id + '" inputmode="numeric" value="' + (known ? countOf(p.factor) : '') + '" placeholder="عدد" '
              + 'oninput="ufHint(\'' + id + '\')" '
              + 'style="width:70px;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:13px;text-align:center">'
-             + '<button class="mchip" onclick="ufSave(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">حفظ</button>'
-             + (known ? '<button class="mchip" style="padding:4px 8px" onclick="ufClear(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\')">امسح</button>' : '')
+             + '<button id="' + id + '_b" class="mchip" onclick="ufSave(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">حفظ</button>'
+             + '<button id="' + id + '_c" class="mchip" style="padding:4px 8px' + (known ? '' : ';display:none') + '" onclick="ufClear(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\',\'' + id + '\')">امسح</button>'
              + '<span id="' + id + '_h" style="font-size:11px;color:var(--muted)"></span>'))
       + '</div>'
       + '<div style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.8">'
@@ -2039,10 +2039,52 @@ function unitItemCard(it) {
       + (p.suggest ? '<div style="font-size:11px;margin-top:4px;line-height:1.8;color:var(--muted)">مقترح من الاسم (مش محسوب): '
           + fnum(p.suggest.factor) + ' — ' + esc(p.suggest.why)
           + ' <button class="mchip" style="padding:2px 8px" onclick="ufUse(\'' + esc(it.code) + '\',\'' + esc(p.unit) + '\','
-          + p.suggest.factor + ',\'' + esc(p.suggest.why) + '\')">اعتمده</button></div>' : '')
+          + p.suggest.factor + ',\'' + esc(p.suggest.why) + '\',\'' + id + '\')">اعتمده</button></div>' : '')
       + '</div>';
   });
   return h + '</div>';
+}
+
+function ufNextField(inputId) {
+  var all = document.querySelectorAll('input[id^=uf_]');
+  var seen = false;
+  for (var i = 0; i < all.length; i++) {
+    if (all[i].id === inputId) { seen = true; continue; }
+    if (seen && !all[i].disabled && String(all[i].value).trim() === '') {
+      try { all[i].scrollIntoView({ block: 'center' }); } catch (e) {}
+      try { all[i].focus({ preventScroll: true }); } catch (e2) {}
+      return true;
+    }
+  }
+  return false;
+}
+
+function ufTickCounter(wasMissing) {
+  var t = (APP.units && APP.units.totals) ? APP.units.totals : null;
+  if (!t) return;
+  if (wasMissing && t.missing > 0) { t.missing--; t.inferred = (t.inferred || 0) + 1; }
+  var el = document.getElementById('unitSum');
+  if (el) el.textContent = unitSumText(t);
+}
+
+function ufMarkSaved(inputId, unit, factor, wasMissing) {
+  var el = document.getElementById(inputId);
+  if (el) {
+    el.disabled = true;
+    el.style.background = 'rgba(0,128,0,.08)';
+    el.style.color = 'var(--muted)';
+  }
+  var hint = document.getElementById(inputId + '_h');
+  if (hint) {
+    hint.style.color = 'var(--ok)';
+    hint.textContent = 'اتحفظ — ' + unit + ' = ' + fnum(factor) + ' علبة';
+  }
+  var btn = document.getElementById(inputId + '_b');
+  if (btn) btn.style.display = 'none';
+  var clr = document.getElementById(inputId + '_c');
+  if (clr) clr.style.display = 'inline-block';
+  ufTickCounter(wasMissing);
+  ufNextField(inputId);
 }
 
 function ufPost(body, onOk, onErr) {
@@ -2083,29 +2125,39 @@ function ufSave(code, unit, inputId) {
   if (msg) msg.textContent = 'بيتحفظ…';
   ufPost({ action: 'setUnitFactor', code: code, unit: unit, factor: f }, function (d) {
     if (msg) msg.textContent = 'اتحفظ: ' + unit + ' — العلبة فيها ' + n + ' ← المعامل ' + fnum(d.factor) + ' علبة';
-    APP.units.done = false;
-    unitsLoad(true);
+    ufMarkSaved(inputId, unit, d.factor, true);
   }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
 }
 
-function ufClear(code, unit) {
+function ufClear(code, unit, inputId) {
   var msg = document.getElementById('unitMsg');
   if (msg) msg.textContent = 'بيتمسح…';
   ufPost({ action: 'setUnitFactor', code: code, unit: unit, factor: 0 }, function (d) {
     if (msg) msg.textContent = 'اتمسح: ' + unit + ' رجع من غير معامل';
+    var el2 = inputId ? document.getElementById(inputId) : null;
+    if (el2) { el2.disabled = false; el2.value = ''; el2.style.background = ''; }
+    var h2 = inputId ? document.getElementById(inputId + '_h') : null;
+    if (h2) { h2.textContent = ''; h2.style.color = ''; }
+    var b2 = inputId ? document.getElementById(inputId + '_b') : null;
+    if (b2) b2.style.display = 'inline-block';
+    var c2 = inputId ? document.getElementById(inputId + '_c') : null;
+    if (c2) c2.style.display = 'none';
     APP.units.done = false;
     unitsLoad(true);
   }, function (e) { if (msg) msg.textContent = 'مقدرتش أمسح: ' + e; });
 }
 
-function ufUse(code, unit, factor, why) {
+function ufUse(code, unit, factor, why, inputId) {
   var msg = document.getElementById('unitMsg');
   if (msg) msg.textContent = 'بيتحفظ…';
   ufPost({ action: 'setUnitFactor', code: code, unit: unit, factor: factor, note: 'اعتمد المقترح من الاسم: ' + why },
     function (d) {
       if (msg) msg.textContent = 'اتحفظ: ' + unit + ' = ' + fnum(d.factor) + ' علبة';
-      APP.units.done = false;
-      unitsLoad(true);
+      if (inputId) {
+        var el = document.getElementById(inputId);
+        if (el && !el.value) el.value = countOf(d.factor);
+        ufMarkSaved(inputId, unit, d.factor, true);
+      }
     }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
 }
 
