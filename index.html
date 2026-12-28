@@ -610,7 +610,7 @@ function screenDash() {
   var al = d.alerts || null;
   if (al && al.has) {
     h += '<div class="grid2" style="margin-top:12px">'
-      + alertTile('low', 'قرب يخلص', al.low, 'تغطية أقل من شهر')
+      + alertTile('low', 'قرب يخلص', al.low, 'تغطية أقل من أسبوعين')
       + alertTile('out', 'خلص رصيده', al.out, 'مباع ومش في المخزون')
       + '</div>';
   }
@@ -2233,7 +2233,7 @@ function screenAlerts() {
     + '<div class="card-h" style="align-items:flex-start">'
     + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">' + title + '</div>'
     + '<div class="card-s" style="margin-top:3px">'
-    + (isOut ? 'أصناف اتباعت ومش موجودة في تصدير المخزون' : 'أصناف رصيدها يكفي أقل من شهر بمعدل بيعها')
+    + (isOut ? 'أصناف اتباعت ومش موجودة في تصدير المخزون' : 'أصناف رصيدها يكفي أقل من أسبوعين بمعدل بيعها')
     + '</div></div>'
     + '<button class="mchip" onclick="alertsBack()">رجوع</button></div>';
 
@@ -2252,7 +2252,7 @@ function screenAlerts() {
   if (!d.items || !d.items.length) {
     h += '<div class="empty"><div class="empty-ico">' + I.empty + '</div>'
       + '<div class="empty-t">مفيش صنف في القايمة دي</div>'
-      + '<div class="empty-s">' + (isOut ? 'كل اللي اتباع موجود في تصدير المخزون.' : 'مفيش صنف رصيده أقل من شهر دلوقتي.') + '</div></div>';
+      + '<div class="empty-s">' + (isOut ? 'كل اللي اتباع موجود في تصدير المخزون.' : 'مفيش صنف رصيده أقل من أسبوعين دلوقتي.') + '</div></div>';
     return h + '</div>';
   }
   h += '<div style="margin-top:8px">' + d.items.map(function (it) {
