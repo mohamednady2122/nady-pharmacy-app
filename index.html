@@ -972,6 +972,7 @@ function ratesRow(it, i) {
       + ' · مخزون ' + stockTxt + unit
       + ' · تغطية ' + coverTxt + ' شهر'
       + (it.peak ? ' · أعلى شهر ' + nf(it.peak, 2) + ' علبة' + (it.peakMonth ? ' في ' + monthName(it.peakMonth) : '') : '')
+      + (it.partial ? '<br><span style="color:var(--bad);font-weight:700">رقم جزئي — فيه وحدة من غير معامل' + ((it.missUnits && it.missUnits.length) ? ': ' + esc(it.missUnits.join(' · ')) : '') + '</span>' : '')
       + (it.work ? '<br>' + esc(String(it.work).replace(/One Unit/gi, 'وحدة')) : '') + '</div></div>'
     + '<div class="row-v"><b>' + nf(it.avg, 2) + '</b><span>متوسط/شهر</span></div></div>';
 }
@@ -983,18 +984,18 @@ function ratesCoverageHtml() {
   var unknown = nonmed ? (c.unknownNonmed || 0) : (c.unknownMed || c.unknownBoxes || 0);
   var review = nonmed ? (c.reviewNonmed || 0) : (c.reviewMed || (r.review || []).length);
   var when = r.mapSource ? esc(r.mapSource) : '';
-  var bits = [];
-  if (unknown) bits.push(nf(unknown) + ' صنف حجم علبته مش معروف');
-  if (review) bits.push(nf(review) + ' محتاج مراجعة (سعرين لنفس الوحدة أو الاسم والسعر مختلفين)');
-  var h = '<div class="card-s" style="line-height:1.7;margin-bottom:6px;background:rgba(0,48,111,.05);padding:7px 8px;border-radius:8px">'
-    + 'خريطة العلب على مبيعات' + (when ? ' ' + when : '') + ' — أي بيع بعد كده مش داخل القائمة.';
-  h += ' التصنيف من ملفات المخزون بتاعة صاحب الصيدلية (أدوية / غير أدوية)، مش تخمين من الاسم.';
-  if (bits.length) h += ' ومش داخلين الترتيب: ' + bits.join(' و') + '.';
-  h += '<br>' + (nonmed
-    ? ('شايفين دلوقتي <b>غير الأدوية</b> — ' + nf(c.nonmed || 0) + ' صنف. الأدوية (' + nf(c.meds || 0) + ') مستبعدة.')
-    : ('شايفين دلوقتي <b>الأدوية</b> — ' + nf(c.meds || 0) + ' صنف. غير الأدوية (' + nf(c.nonmed || 0) + ') مستبعدة.'))
-    + ' بنود الخدمة مش في الناحيتين.';
-  return h + '</div>';
+  var held = [];
+  if (unknown) held.push(nf(unknown) + ' حجم علبته مش معروف');
+  if (review) held.push(nf(review) + ' محتاج مراجعة');
+  var h = '<div class="card-s" style="line-height:1.65;margin-bottom:6px;background:rgba(0,48,111,.05);padding:6px 8px;border-radius:8px;font-size:11px">'
+    + 'العلب من إعادة بناء' + (when ? ' ' + when : '') + ' على سطور الاستيراد — سطر العلبة = علبة واحدة، وأي بيع بعده مش داخل.'
+    + '<br>' + (nonmed
+      ? ('شايفين <b>غير الأدوية</b> (' + nf(c.nonmed || 0) + ') · الأدوية (' + nf(c.meds || 0) + ') مستبعدة')
+      : ('شايفين <b>الأدوية</b> (' + nf(c.meds || 0) + ') · غير الأدوية (' + nf(c.nonmed || 0) + ') مستبعدة'))
+    + (c.partialNonmed ? ' · ' + nf(c.partialNonmed) + ' صنف رقمه جزئي (فيه وحدة من غير معامل)' : '')
+    + (held.length ? ' · بره الترتيب: ' + held.join(' و') : '')
+    + ' · الخدمي بره الناحيتين.</div>';
+  return h;
 }
 
 function ratesMonths(a, b) {
