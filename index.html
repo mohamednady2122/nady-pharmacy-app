@@ -921,8 +921,27 @@ function screenRates() {
     + '<div id="rateslist" style="margin-top:8px">' + (r ? ratesListHtml() : '<div class="card-s">بيحمّل…</div>') + '</div>'
     + '</div>';
   h += '<div id="ratesun">' + (r ? ratesUnclassHtml() : '') + '</div>';
+  h += (r ? ratesMissingHtml() : '');
   if (!r) setTimeout(loadRates, 30);
   return h;
+}
+
+/* أصناف ناقصة: مقدرناش نحسب علبها لأن معامل وحدتها مش موجود — تظهر، مش تختفي */
+function ratesMissingHtml() {
+  var r = APP.rates || {};
+  var n = r.missingBoxCount || 0;
+  if (!n) return '';
+  var list = r.missingBoxes || [];
+  return '<div class="card" style="border-right:3px solid var(--warn)">'
+    + '<div class="card-t">' + nf(n) + ' صنف ناقص معامل</div>'
+    + '<div class="card-s" style="line-height:1.8;margin-top:4px">الأصناف دي اتباعت بوحدة لسه ملهاش معامل، فمش داخلة في الترتيب بالعلب لحد ما تحسبها. '
+    + 'مش مختفية — هي هنا.</div>'
+    + list.slice(0, 12).map(function (x) {
+        return '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.code) + ' · ' + esc(x.name) + '</div>'
+          + '<div class="row-s">ناقص: ' + esc((x.units || []).join(' · ')) + '</div></div></div>';
+      }).join('')
+    + (n > list.length ? '<div class="card-s" style="margin-top:6px">و' + nf(n - list.length) + ' كمان — تلاقيهم في تصحيح معامل التحويل.</div>' : '')
+    + '</div>';
 }
 
 function loadRates() {
