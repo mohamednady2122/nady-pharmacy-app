@@ -1086,6 +1086,11 @@ function ratesUnclassHtml() {
     + '<div class="card-s">' + nf(c.gaps || 0) + ' صنف</div></div>'
     + '<div class="card-s" style="line-height:1.75;margin-bottom:8px">أصناف اتباعت السنة دي ومش موجودة في تصدير المخزون — يعني خلص رصيدها. '
     + 'مرتّبين بالمبيع، وأولهم أكبر صنف مبيع في الصيدلية. متوسط الشهر ومعاه آخر شهر اتباع فيه عشان تعرف تطلب قد إيه.</div>';
+  var uRow = top.filter(function (x) { return (x.avg === null || x.avg === undefined) && x.avgU !== null && x.avgU !== undefined; })[0];
+  if (uRow) {
+    h += '<div class="card-s" style="line-height:1.75;margin-bottom:8px;opacity:.85">الأصناف دي مش في تصدير المخزون، فمفيش لها حجم علبة: المتوسط محسوب بالوحدة اللي في الملف ÷ '
+      + nf(uRow.avgUDiv || 11) + ' شهر، مش بالعلب.</div>';
+  }
   if ((c.dups || 0) || (c.services || 0)) {
     h += '<div class="card-s" style="line-height:1.8;margin-bottom:8px;opacity:.85">'
       + nf(c.dups || 0) + ' كود قديم لنفس صنف موجود في المخزون (اتجمع على الصنف الأصلي ومش هنا) · '
@@ -1095,7 +1100,8 @@ function ratesUnclassHtml() {
     return '<div class="row"><div class="row-main">'
       + '<div class="row-t">' + (i + 1) + ' · ' + esc(it.name || it.code) + '</div>'
       + '<div class="row-s">كود ' + esc(it.code) + ' · مباع ' + nf(it.qty, 2) + ' في ' + nf(it.months) + ' شهر'
-      + ' · متوسط ' + nf(it.avg, 2) + '/شهر'
+      + ' · متوسط ' + ((it.avg !== null && it.avg !== undefined) ? (nf(it.avg, 2) + '/شهر')
+          : ((it.avgU !== null && it.avgU !== undefined) ? (nf(it.avgU, 2) + ' وحدة/شهر') : '—/شهر'))
       + (it.last ? ' · آخر بيع ' + esc(it.last) : '')
       + '</div></div>'
       + '<div class="row-v"><b>' + nf(it.qty, 0) + '</b><span>مباع</span></div></div>';
