@@ -202,6 +202,25 @@ function nf(v, dec) {
 }
 function egp(v) { var t = nf(v); return t === '—' ? '—' : t; }
 function egp2(v) { var t = nf(v, 2); return t === '—' ? '—' : t; }
+/* أي تاريخ يظهر للعين بصيغة يوم-شهر-سنة وساعة لو موجودة */
+function niceDate_(v) {
+  if (v === null || v === undefined || v === '') return '';
+  var t = String(v).trim();
+  var m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return m[3] + '-' + m[2] + '-' + m[1];
+  var m2 = t.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (m2) {
+    var hh0 = Number(m2[4]); var ap0 = hh0 >= 12 ? 'م' : 'ص'; var h120 = hh0 % 12; if (h120 === 0) h120 = 12;
+    return m2[3] + '-' + m2[2] + '-' + m2[1] + ' · ' + h120 + ':' + m2[5] + ' ' + ap0;
+  }
+  var d = new Date(t);
+  if (!isNaN(d.getTime())) {
+    var dd = ('0' + d.getDate()).slice(-2), mm = ('0' + (d.getMonth() + 1)).slice(-2);
+    var hh = d.getHours(), ap = hh >= 12 ? 'م' : 'ص', h12 = hh % 12; if (h12 === 0) h12 = 12;
+    return dd + '-' + mm + '-' + d.getFullYear() + ' · ' + h12 + ':' + ('0' + d.getMinutes()).slice(-2) + ' ' + ap;
+  }
+  return t;
+}
 function pct(v) {
   if (v === null || v === undefined || isNaN(v)) return '';
   return (v > 0 ? '+' : '') + (Math.round(v * 10) / 10) + '%';
@@ -1784,7 +1803,7 @@ function screenImports() {
       var st = (r.status || '').toLowerCase();
       var cls = st.indexOf('fail') >= 0 || st.indexOf('error') >= 0 || st.indexOf('خطأ') >= 0 ? 'down' : (st ? 'up' : 'flat');
       return '<div class="row"><div class="row-main"><div class="row-t">' + esc(r.fileName || r.id || 'ملف') + '</div>'
-        + '<div class="row-s">' + esc(r.type || '') + (r.rowsImported !== null ? ' · ' + nf(r.rowsImported) + ' سطر' : '') + (r.processedAt ? ' · ' + esc(r.processedAt) : '') + '</div>'
+        + '<div class="row-s">' + esc(r.type || '') + (r.rowsImported !== null ? ' · ' + nf(r.rowsImported) + ' سطر' : '') + (r.processedAt ? ' · ' + esc(niceDate_(r.processedAt)) : '') + '</div>'
         + (r.note ? '<div class="row-s">' + esc(r.note) + '</div>' : '') + '</div>'
         + '<div class="row-v"><span class="pill ' + cls + '">' + esc(r.status || 'بانتظار') + '</span></div></div>';
     }).join('') + '</div>';
@@ -2364,7 +2383,7 @@ function debtShare(c, snap) {
   var has = (c.balance !== null && c.balance !== undefined && c.balance !== '' && isFinite(b));
   var txt = 'صيدلية نادي — كشف حساب\n' + (c.name || ('كود ' + c.code))
     + '\nالرصيد: ' + (has ? egp2(b) : '—') + ' ج.م'
-    + (snap ? ('\nتاريخ: ' + snap) : '');
+    + (snap ? ('\nتاريخ: ' + niceDate_(snap)) : '');
   return 'https://wa.me/?text=' + encodeURIComponent(txt);
 }
 
@@ -2384,7 +2403,7 @@ function screenDebts() {
   var h = '<div class="card" style="margin-top:0"><div class="card-h" style="align-items:flex-start">'
     + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">العملاء والمديونيات</div>'
     + '<div class="card-s" style="margin-top:3px">من تصدير العملاء'
-    + (st.data && st.data.snapshot ? (' · ' + esc(st.data.snapshot)) : '') + '</div></div>'
+    + (st.data && st.data.snapshot ? (' · ' + esc(niceDate_(st.data.snapshot))) : '') + '</div></div>'
     + '<button class="mchip" onclick="debtsBack()">رجوع</button></div>';
 
   if (st.err) {
