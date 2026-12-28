@@ -466,6 +466,7 @@ function screenBody() {
   if (APP.screen === 'item') return screenItem();
   if (APP.screen === 'alerts') return screenAlerts();
   if (APP.screen === 'order') return screenOrder();
+  if (APP.screen === 'find') return screenFind();
   if (APP.screen === 'items') return screenItems();
   if (APP.screen === 'stock') return screenStock();
   if (APP.screen === 'rates') return screenRates();
@@ -631,7 +632,10 @@ function screenDash() {
       + alertTile('low', 'قرب يخلص', al.low, 'تغطية أقل من أسبوعين')
       + alertTile('out', 'خلص رصيده', al.out, 'مباع ومش في المخزون')
       + '</div>'
-      + '<button class="mchip" style="width:100%;margin-top:10px" onclick="openOrder()">قايمة الطلب — الاتنين مع بعض</button>';
+      + '<div class="grid2" style="margin-top:10px">'
+      + '<button class="mchip" style="width:100%;padding:11px 8px" onclick="openFind()">عندي كام؟</button>'
+      + '<button class="mchip" style="width:100%;padding:11px 8px" onclick="openOrder()">قايمة الطلب</button>'
+      + '</div>';
   }
 
   h += openMonthNotice(d);
@@ -2230,6 +2234,87 @@ function screenItem() {
   }
   h += '</div>';
   return h;
+}
+
+/* ---------- عندي كام؟ — بحث سريع بكود أو اسم، والرصيد ظاهر على طول ---------- */
+function openFind() {
+  if (APP.screen !== 'find') APP.findBack = APP.screen || 'dash';
+  APP.screen = 'find';
+  APP.find = APP.find || { q: '', res: null, busy: false, err: '' };
+  render();
+  setTimeout(function () { var el = document.getElementById('findq'); if (el) { try { el.focus(); } catch (e) {} } }, 30);
+}
+function findBack() { APP.screen = APP.findBack || 'dash'; render(); }
+
+var findTimer = null;
+function findTyped(v) {
+  APP.find = APP.find || {};
+  APP.find.q = v;
+  clearTimeout(findTimer);
+  findTimer = setTimeout(findSearch, 320);
+}
+
+function findSearch() {
+  var f = APP.find || {};
+  var q = String(f.q || '').trim();
+  if (!q) { f.res = null; f.busy = false; render(); return; }
+  f.busy = true; f.err = '';
+  render();
+  jsonpGet(API_BASE + '?page=itemSearch&q=' + encodeURIComponent(q) + '&by=name', function (d) {
+    if (APP.screen !== 'find') return;
+    f.busy = false;
+    if (!d || !d.ok) { f.err = (d && d.error) || 'مقدرتش أدور دلوقتي'; f.res = null; render(); return; }
+    f.res = d;
+    render();
+  });
+}
+
+function findRow(it) {
+  var uw = it.soldBoxes === null || it.soldBoxes === undefined ? 'وحدة' : 'علبة';
+  var hasStock = !!it.hasStock;
+  var stockVal = hasStock ? ((it.stockBoxes === null || it.stockBoxes === undefined) ? nf(it.stockQty, 2) : nf(it.stockBoxes, 2)) : 'مفيش';
+  var stockUnit = hasStock ? ((it.stockBoxes === null || it.stockBoxes === undefined) ? unitAr_(it.stockUnit) : 'علبة') : 'مش في المخزون';
+  var covVal = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
+  var covUnit = (it.cover === null || it.cover === undefined) ? (it.noSales ? 'مفيش مبيعات' : 'مش محسوبة') : 'شهر';
+  return '<div class="row" style="cursor:pointer;align-items:flex-start" onclick="openItem(\'' + esc(it.code) + '\')">'
+    + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
+    + '<div class="row-s">كود ' + esc(it.code) + (it.noSales ? ' · مفيش مبيعات مسجّلة' : (' · ' + nf(it.occ) + ' مرة بيع')) + '</div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">'
+    + alertFig('الرصيد', stockVal, stockUnit)
+    + alertFig('معدل البيع', it.avgBoxes === null || it.avgBoxes === undefined ? '—' : nf(it.avgBoxes, 2), uw + '/شهر')
+    + alertFig('التغطية', covVal, covUnit)
+    + '</div></div></div>';
+}
+
+function screenFind() {
+  var f = APP.find || { q: '', res: null, busy: false, err: '' };
+  var h = '<div class="card" style="margin-top:0">'
+    + '<div class="card-h" style="align-items:flex-start">'
+    + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">عندي كام؟</div>'
+    + '<div class="card-s" style="margin-top:3px">اكتب كود أو اسم الصنف — الرصيد ومعدل البيع والتغطية على طول</div></div>'
+    + '<button class="mchip" onclick="findBack()">رجوع</button></div>'
+    + '<div class="search" style="margin:10px 0 0">' + I.search
+    + '<input id="findq" value="' + esc(f.q || '') + '" placeholder="كود أو اسم الصنف" oninput="findTyped(this.value)" '
+    + 'style="border:0;outline:0;flex:1;font-size:14px;background:transparent"></div>';
+
+  if (f.err) { h += '<div class="card-s" style="color:var(--bad);margin-top:10px">' + esc(f.err) + '</div>'; }
+  else if (f.busy) { h += '<div class="card-s" style="margin-top:10px">بيدوّر…</div>'; }
+  else if (!String(f.q || '').trim()) {
+    h += '<div class="empty"><div class="empty-ico">' + I.search + '</div>'
+      + '<div class="empty-t">اكتب اسم أو كود</div>'
+      + '<div class="empty-s">مثال: «بنادول» أو «12345». الرقم اللي بيظهر هو الرصيد في تصدير المخزون.</div></div>';
+  } else if (f.res) {
+    var its = f.res.items || [];
+    if (!its.length) {
+      h += '<div class="empty"><div class="empty-t">مفيش صنف بالاسم أو الكود ده</div>'
+        + '<div class="empty-s">جرّب كلمة أقصر، أو ابحث بالكود.</div></div>';
+    } else {
+      h += '<div class="card-s" style="margin-top:10px">' + nf(f.res.total) + ' نتيجة'
+        + (f.res.total > its.length ? ' — بيظهر أول ' + nf(its.length) : '') + '</div>'
+        + '<div style="margin-top:6px">' + its.map(findRow).join('') + '</div>';
+    }
+  }
+  return h + '</div>';
 }
 
 /* ---------- قايمة الطلب: اللي قرب يخلص + اللي خلص، مرتّبين بمعدل البيع ---------- */
