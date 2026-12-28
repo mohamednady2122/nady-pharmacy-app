@@ -2341,13 +2341,6 @@ function screenOrder() {
     + (d.period && d.period.months ? ' · المعدلات على ' + nf(d.period.months) + ' شهر من الملف' : '')
     + (d.at ? ' · محسوبة ' + esc(d.at) : '') + '</div>';
   if (d.msg) h += '<div class="card-s" style="margin-top:6px;color:var(--navy)">' + esc(d.msg) + '</div>';
-  h += '<div class="notice" style="margin-top:10px;line-height:1.7">الكمية اللي بتطلبها قرارك: القايمة بتقول كل صنف بيمشي قد إيه في الشهر ورصيده الحالي، مش كمية مقترحة. '
-    + 'والترتيب بقيمة البيع في الشهر، لأن مش كل الأصناف بتتباع بالعلبة — اللي بيتباع بالوحدة مكتوب «وحدة» ومش بيتقارن بالعلبة.</div>';
-  if (!all.length) {
-    h += '<div class="empty"><div class="empty-t">مفيش حاجة محتاجة طلب دلوقتي</div></div></div>';
-    return h;
-  }
-  h += '<div style="margin-top:8px">' + all.map(function (x) { return orderRow(x.it, x.kind); }).join('') + '</div>';
   h += '<button class="mchip" style="width:100%;margin-top:12px" onclick="toggleHiddenList()">'
     + 'قايمة المحذوفة (' + nf(hid.length) + ') ' + (APP.showHidden ? '▲' : '▼') + '</button>';
   if (APP.showHidden) {
@@ -2367,6 +2360,14 @@ function screenOrder() {
     }
     h += '</div>';
   }
+
+  h += '<div class="notice" style="margin-top:10px;line-height:1.7">الكمية اللي بتطلبها قرارك: القايمة بتقول كل صنف بيمشي قد إيه في الشهر ورصيده الحالي، مش كمية مقترحة. '
+    + 'والترتيب بقيمة البيع في الشهر، لأن مش كل الأصناف بتتباع بالعلبة — اللي بيتباع بالوحدة مكتوب «وحدة» ومش بيتقارن بالعلبة.</div>';
+  if (!all.length) {
+    h += '<div class="empty"><div class="empty-t">مفيش حاجة محتاجة طلب دلوقتي</div></div></div>';
+    return h;
+  }
+  h += '<div style="margin-top:8px">' + all.map(function (x) { return orderRow(x.it, x.kind); }).join('') + '</div>';
   return h + '</div>';
 }
 
