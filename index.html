@@ -231,6 +231,12 @@ function esc(t) {
 /* ---------- data ---------- */
 function load(attempt) {
   APP.loading = !APP.data; APP.error = ''; APP.stale = ''; APP.errDetail = ''; APP.partial = '';
+  /* النسخة المحفوظة على الجهاز بتترسم على طول، والأرقام الجديدة بتيجي بعدها */
+  APP.fromCache = '';
+  if (!APP.data && !APP.demo) {
+    var c0 = readCache();
+    if (c0 && c0.data) { APP.data = c0.data; APP.loading = false; APP.fromCache = c0.at; }
+  }
   render();
   if (APP.demo) {
     setTimeout(function () { APP.data = demoData(); APP.loading = false; render(); }, 250);
@@ -239,7 +245,7 @@ function load(attempt) {
   var log = [];
 
   var finishOk = function (d) {
-    APP.data = d; APP.loading = false; APP.error = ''; APP.stale = '';
+    APP.data = d; APP.loading = false; APP.error = ''; APP.stale = ''; APP.fromCache = '';
     APP.partial = d && d.partial ? 'بيانات جزئية — الطريق الأساسي مش راضي يرد، دي الأرقام اللي وصلت من الشيت مباشرة.' : '';
     saveCache(d);
     render();
@@ -336,6 +342,7 @@ function load(attempt) {
 function lockOut() {
   try { localStorage.removeItem(KEY_LS); } catch (e) {}
   renderDoor('الكود مش مقبول على السيرفر — اطلب لينك جديد');
+  clearCache();
 }
 
 function errText(kind, detail) {
@@ -350,12 +357,21 @@ function saveCache(d) {
 }
 function readCache() {
   try {
+    /* مفيش كود جهاز = مفيش بيانات، حتى لو فيه نسخة محفوظة على الجهاز */
+    if (!keyGet()) return null;
     var raw = localStorage.getItem('nady_last_good');
     if (!raw) return null;
     var o = JSON.parse(raw);
     if (!o || !o.data) return null;
     return o;
   } catch (e) { return null; }
+}
+function clearCache() { try { localStorage.removeItem('nady_last_good'); } catch (e) {} }
+function hhmm(at) {
+  try {
+    var d = new Date(at), p = function (x) { return (x < 10 ? '0' : '') + x; };
+    return p(d.getHours()) + ':' + p(d.getMinutes());
+  } catch (e) { return ''; }
 }
 function staleText(at) {
   try {
@@ -385,6 +401,13 @@ function render() {
     html += '<div class="wrap" style="padding-bottom:0"><div class="card" style="border-color:#F2C36B;background:#FFF8E8">'
       + '<div style="font-size:12px;font-weight:800;color:#8A5A00">' + esc(APP.partial) + '</div>'
       + '<button class="mchip on" style="margin-top:8px" onclick="refresh()">تحديث</button></div></div>';
+  }
+  if (!APP.loading && !APP.error && APP.fromCache) {
+    html += '<div class="wrap" style="padding-bottom:0"><div class="card" style="border-color:#CFE3F7;background:#F2F8FE">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'
+      + '<div><div style="font-size:12px;font-weight:800;color:var(--navy)">آخر تحديث ' + esc(hhmm(APP.fromCache)) + '</div>'
+      + '<div style="font-size:11px;color:var(--muted);margin-top:2px">دي آخر نسخة محفوظة على الجهاز</div></div>'
+      + '<div class="pill flat" style="white-space:nowrap">بيتحدث…</div></div></div></div>';
   }
   if (!APP.loading && !APP.error && APP.stale) {
     html += '<div class="wrap" style="padding-bottom:0"><div class="card" style="border-color:#F2C36B;background:#FFF8E8">'
@@ -440,6 +463,8 @@ function tabbar() {
 function go(screen) { APP.screen = screen; APP.q = ''; render(); }
 
 function screenBody() {
+  if (APP.screen === 'item') return screenItem();
+  if (APP.screen === 'alerts') return screenAlerts();
   if (APP.screen === 'items') return screenItems();
   if (APP.screen === 'stock') return screenStock();
   if (APP.screen === 'rates') return screenRates();
@@ -581,6 +606,15 @@ function screenDash() {
     + kpi('أصناف متحركة', nf(d.movingItems || c.items || 0), 'صنف', (d.monthly && d.monthly.length ? 'من ' + nf(c.importedItems || d.movingItems || 0) + ' صنف مستورد · ' + d.monthly.length + ' شهر' : 'لا يوجد تحليل بعد'), I.items, '')
     + '</div>';
 
+  /* «قرب يخلص» و«خلص رصيده» تحت الأرقام على طول — من غير تمرير */
+  var al = d.alerts || null;
+  if (al && al.has) {
+    h += '<div class="grid2" style="margin-top:12px">'
+      + alertTile('low', 'قرب يخلص', al.low, 'تغطية أقل من شهر')
+      + alertTile('out', 'خلص رصيده', al.out, 'مباع ومش في المخزون')
+      + '</div>';
+  }
+
   var last6 = (d.monthly || []).slice(-6);
   h += '<div class="card"><div class="card-h"><div class="card-t">' + (last6.length > 1 ? 'المبيعات آخر ' + last6.length + ' شهور' : 'المبيعات الشهرية') + '</div>'
     + (last6.length ? '<div class="card-s">' + esc(shortMonth(last6[0].month)) + ' — ' + esc(shortMonth(last6[last6.length - 1].month)) + '</div>' : '')
@@ -592,7 +626,7 @@ function screenDash() {
   h += '<div class="card"><div class="card-h"><div class="card-t">أفضل الأصناف هذا الشهر</div>'
     + (top.length ? '<div class="card-s">' + esc(monthName(top[0].month)) + '</div>' : '') + '</div>'
     + (top.length ? top.map(function (it, i) {
-      return '<div class="row"><div class="rank">' + (i + 1) + '</div><div class="row-main"><div class="row-t">' + esc(it.name) + '</div>'
+      return '<div class="row"' + (it.code ? ' style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')"' : '') + '><div class="rank">' + (i + 1) + '</div><div class="row-main"><div class="row-t">' + esc(it.name) + '</div>'
         + '<div class="row-s">' + esc(qtyLabel(it)) + ' مباعة</div></div>'
         + '<div class="row-v"><b>' + egp(it.sales) + '</b><span>ج.م</span></div></div>';
     }).join('') : emptyInline('لا توجد حركة أصناف بعد', 'يظهر هذا بعد أول تحليل لحركة الأصناف.'))
@@ -610,6 +644,19 @@ function screenDash() {
   h += '<div class="foot">صيدلية نادي · أرقام مباشرة من ملف الصيدلية</div>';
   h += '</div>';
   return h;
+}
+
+function alertTile(kind, title, n, sub) {
+  var isOut = kind === 'out';
+  var has = Number(n) > 0;
+  var edge = has ? (isOut ? '#F3C7C2' : '#F2DFB4') : 'var(--line)';
+  var col = has ? (isOut ? 'var(--bad)' : 'var(--warn)') : 'var(--muted)';
+  return '<div class="kpi" style="cursor:pointer;border-color:' + edge + '" onclick="openAlerts(\'' + kind + '\')">'
+    + '<div class="kpi-label" style="display:flex;align-items:center;justify-content:space-between">'
+    + '<span>' + esc(title) + '</span><span style="opacity:.5">‹</span></div>'
+    + '<div class="kpi-value" style="font-size:24px;color:' + col + ';margin-top:4px">'
+    + (has ? nf(n) : 'مفيش') + (has ? '<small>صنف</small>' : '') + '</div>'
+    + '<div class="kpi-sub">' + esc(sub) + '</div></div>';
 }
 
 function kpi(label, value, unit, sub, icon, tone) {
@@ -989,7 +1036,7 @@ function ratesRow(it, i) {
   var unit = it.unit ? ' ' + esc(unitAr_(it.unit)) : '';
   var stockTxt = (it.stock === null || it.stock === undefined) ? '—' : nfTrim(it.stock, 3);
   var coverTxt = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
-  return '<div class="row"><div class="row-main">'
+  return '<div class="row"' + (it.code ? ' style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')"' : '') + '><div class="row-main">'
     + '<div class="row-t">' + (i ? '<span style="opacity:.5;font-weight:600">' + i + ' · </span>' : '') + esc(it.name || it.code) + '</div>'
     + '<div class="row-s">كود ' + esc(it.code || '—')
       + ' · مباع ' + nf(it.boxes, 2) + ' علبة في ' + nf(it.months) + ' شهر'
@@ -1069,7 +1116,7 @@ function ratesMonthHtml() {
     + (d.excluded ? '<br>ومش داخلين: ' + nf(d.excluded) + ' صنف ' + ((APP.rcls === 'nonmed') ? 'دواء' : 'غير دواء أو بند خدمة') : '')
     + '</div>'
     + list.map(function (it, i) {
-        return '<div class="row"><div class="row-main">'
+        return '<div class="row"' + (it.code ? ' style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')"' : '') + '><div class="row-main">'
           + '<div class="row-t">' + (i + 1) + ' · ' + esc(it.name || it.code) + '</div>'
           + '<div class="row-s">كود ' + esc(it.code || '—') + ' · مباع ' + nf(it.boxes, 2) + ' علبة في ' + esc(monthName(APP.rmonth))
           + ' · قيمة ' + egp(it.value) + ' ج.م · ' + nf(it.occ) + ' مرة بيع</div></div>'
@@ -1122,7 +1169,7 @@ function ratesUnclassHtml() {
       + nf(c.services || 0) + ' بند خدمة اتشال (عمره ما اتشرى فمش صنف)</div>';
   }
   h += top.map(function (it, i) {
-    return '<div class="row"><div class="row-main">'
+    return '<div class="row"' + (it.code ? ' style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')"' : '') + '><div class="row-main">'
       + '<div class="row-t">' + (i + 1) + ' · ' + esc(it.name || it.code) + '</div>'
       + '<div class="row-s">كود ' + esc(it.code) + ' · مباع ' + nf(it.qty, 2) + ' في ' + nf(it.months) + ' شهر'
       + ' · متوسط ' + ((it.avg !== null && it.avg !== undefined) ? (nf(it.avg, 2) + '/شهر')
@@ -2028,52 +2075,207 @@ function rateSearch() {
   });
 }
 
+/* ---------- كارت الصنف ----------
+ * شاشة كاملة، مش صندوق جوه شاشة المعدلات: كل صف في أي قايمة بيفتحها.
+ * كل رقم هنا من ملفاته: المخزون من تصدير المخزون، والبيع من حركة الأصناف.
+ */
 function openItem(code) {
-  var box = document.getElementById('rateres');
-  if (box) box.innerHTML = '<div class="card-s">بيفتح كارت الصنف…</div>';
+  code = String(code || '').trim();
+  if (!code) return;
+  if (APP.screen !== 'item') APP.itemBack = APP.screen || 'items';
+  APP.screen = 'item';
+  APP.itemCode = code;
+  APP.itemData = null;
+  APP.itemErr = '';
+  render();
   jsonpGet(API_BASE + '?page=item&code=' + encodeURIComponent(code), function (d) {
-    var el = document.getElementById('rateres');
-    if (!el) return;
-    if (!d || !d.ok) { el.innerHTML = '<div class="card-s" style="color:var(--bad)">' + esc((d && d.error) || 'مفيش بيانات للصنف ده') + '</div>'; return; }
-    el.innerHTML = rateItemHtml(d);
-    window.scrollTo(0, 0);
+    if (APP.screen !== 'item' || APP.itemCode !== code) return;
+    if (d && d.ok) APP.itemData = d;
+    else APP.itemErr = (d && d.error) || 'مقدرتش أفتح كارت الصنف دلوقتي — جرّب تحديث.';
+    render();
   });
 }
 
-function rateItemHtml(d) {
+function itemBack() {
+  var back = APP.itemBack || 'items';
+  APP.screen = back;
+  APP.itemData = null;
+  APP.itemErr = '';
+  render();
+  if (back === 'rates') setTimeout(rateSearch, 40);
+}
+
+function itemKpi(label, value, unit, sub, tone) {
+  return '<div class="kpi"><div class="kpi-label">' + esc(label) + '</div>'
+    + '<div class="kpi-value"' + (value === '—' ? ' style="color:var(--muted)"' : (tone ? ' style="color:' + tone + '"' : '')) + '>'
+    + value + (unit && value !== '—' ? '<small>' + esc(unit) + '</small>' : '') + '</div>'
+    + (sub ? '<div class="kpi-sub">' + esc(sub) + '</div>' : '') + '</div>';
+}
+
+function screenItem() {
+  var code = APP.itemCode || '';
+  var d = APP.itemData;
+  var title = d ? (d.name || code) : (APP.itemErr ? 'كارت الصنف' : 'بيفتح…');
   var h = '<div class="card" style="margin-top:0">'
-    + '<div class="card-h"><div class="card-t">' + esc(d.name || d.code) + '</div><div class="card-s">كود ' + esc(d.code)
-      + (d.company ? ' · ' + esc(d.company) : '') + (d.unit ? ' · الوحدة ' + esc(d.unit) : '') + '</div></div>'
-    + '<div class="grid2">'
-    + '<div class="kpi"><div class="kpi-label">إجمالي الكمية</div><div class="kpi-value">' + esc(boxLabel(d))
-      + '</div><div class="kpi-sub">' + esc(qtyLabel(d)) + '</div></div>'
-    + '<div class="kpi"><div class="kpi-label">مرات البيع</div><div class="kpi-value">' + nf(d.occurrences) + '</div></div>'
-    + '<div class="kpi"><div class="kpi-label">متوسط الشهر</div><div class="kpi-value">' + nf(d.avgPerMonth) + '</div></div>'
-    + '<div class="kpi"><div class="kpi-label">متوسط المرة</div><div class="kpi-value">' + nf(d.avgPerOccurrence) + '</div></div>'
-    + '</div>'
-    + '<div class="card-s" style="margin-top:10px;line-height:1.9">أول بيع: ' + esc(d.firstDate || '—') + ' · آخر بيع: ' + esc(d.lastDate || '—')
-    + ' · إجمالي القيمة: ' + egp(d.totalValue) + ' ج.م</div>'
+    + '<div class="card-h" style="align-items:flex-start">'
+    + '<div style="min-width:0;flex:1">'
+    + '<div class="card-t" style="font-size:16px;line-height:1.35">' + esc(title) + '</div>'
+    + '<div class="card-s" style="margin-top:3px">كود ' + esc(code)
+    + (d && d.company ? ' · ' + esc(d.company) : '')
+    + (d && d.unit ? ' · الوحدة ' + esc(unitAr_(d.unit)) : '') + '</div></div>'
+    + '<button class="mchip" onclick="itemBack()">رجوع</button></div>';
+
+  if (APP.itemErr) {
+    return h + '<div class="empty"><div class="empty-t">' + esc(APP.itemErr) + '</div>'
+      + '<div class="empty-s">مفيش صنف بالكود ده في ملفاته.</div></div></div>';
+  }
+  if (!d) {
+    return h + '<div class="skel sk-line" style="width:65%"></div>'
+      + '<div class="skel sk-line"></div><div class="skel sk-big"></div></div>';
+  }
+
+  var st = d.stock || { has: false };
+  var stockVal = '—', stockUnit = '', stockSub = '';
+  if (st.has) {
+    if (st.boxes !== null && st.boxes !== undefined) {
+      stockVal = nf(st.boxes, 2); stockUnit = 'علبة';
+      stockSub = (st.unit && st.unit !== 'علبة') ? ('الوحدة ' + unitAr_(st.unit) + ' — في تصدير المخزون') : 'في تصدير المخزون';
+    } else {
+      stockVal = nf(st.qty, 2); stockUnit = unitAr_(st.unit);
+      stockSub = 'الوحدة زي ما هي في الملف (معاملها مش معروف)';
+    }
+  } else {
+    stockSub = 'الصنف مش في تصدير المخزون';
+  }
+  var hasCover = !(d.coverMonths === null || d.coverMonths === undefined);
+  var covSub = hasCover
+    ? ('على متوسط ' + nf(d.avgBoxesPerMonth, 2) + ' علبة/شهر')
+    : (st.has ? 'مفيش متوسط بيع نحسب عليه' : 'مفيش رصيد نحسب عليه');
+
+  h += '<div class="grid2" style="margin-top:12px">'
+    + itemKpi('المخزون الحالي', stockVal, stockUnit, stockSub)
+    + itemKpi('التغطية', hasCover ? nf(d.coverMonths, 1) : '—', 'شهر', covSub)
+    + itemKpi('سعر البيع', (st.has && st.sale !== null && st.sale !== undefined) ? egp(st.sale) : '—', 'ج.م',
+              st.has ? 'للوحدة في تصدير المخزون' : 'مش في تصدير المخزون')
+    + itemKpi('سعر التكلفة', (st.has && st.cost !== null && st.cost !== undefined) ? egp(st.cost) : '—', 'ج.م',
+              st.has ? 'للوحدة في تصدير المخزون' : 'مش في تصدير المخزون')
     + '</div>';
 
-  if (d.years && d.years.length) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">بالسنة</div></div>'
-      + d.years.map(function (y) {
-          return '<div class="row"><div class="row-main"><div class="row-t">' + esc(y.year) + '</div>'
-            + '<div class="row-s">' + nf(y.activeMonths) + ' شهر فيه بيع · ' + nf(y.occ) + ' مرة · ' + egp(y.value) + ' ج.م</div></div>'
-            + '<div class="row-v"><b>' + nf(y.qty) + '</b><span>كمية</span></div></div>';
-        }).join('') + '</div>';
+  if (st.why) {
+    h += '<div class="notice" style="margin-top:12px">' + esc(st.why) + '</div>';
   }
 
+  if (d.noSales) {
+    h += '<div class="card" style="margin-top:12px"><div class="card-t">مفيش مبيعات مسجّلة</div>'
+      + '<div class="card-s" style="margin-top:4px;line-height:1.75">الصنف ده مش في حركة الأصناف المستوردة، فمفيش له آخر بيع ولا شهر بشهر. '
+      + 'رصيده اللي فوق من تصدير المخزون نفسه.</div></div></div>';
+    return h;
+  }
+
+  h += '<div class="card" style="margin-top:12px">'
+    + '<div class="card-h"><div class="card-t">البيع</div>'
+    + (d.periodMonths ? '<div class="card-s">على ' + nf(d.periodMonths) + ' شهر</div>' : '') + '</div>'
+    + '<div class="row"><div class="row-main"><div class="row-t">آخر بيع</div></div>'
+    + '<div class="row-v"><b>' + esc(d.lastDate || '—') + '</b></div></div>'
+    + '<div class="row"><div class="row-main"><div class="row-t">أول بيع</div></div>'
+    + '<div class="row-v"><b>' + esc(d.firstDate || '—') + '</b></div></div>'
+    + '<div class="row"><div class="row-main"><div class="row-t">إجمالي المباع</div>'
+    + '<div class="row-s">' + nf(d.occurrences) + ' مرة بيع</div></div>'
+    + '<div class="row-v"><b>' + nf(d.soldBoxes, 2) + '</b><span>علبة</span></div></div>'
+    + '<div class="row"><div class="row-main"><div class="row-t">متوسط الشهر</div>'
+    + '<div class="row-s">' + nf(d.avgPerOccurrence, 2) + ' وحدة في المرة</div></div>'
+    + '<div class="row-v"><b>' + nf(d.avgBoxesPerMonth, 2) + '</b><span>علبة/شهر</span></div></div>'
+    + '<div class="row"><div class="row-main"><div class="row-t">إجمالي القيمة</div></div>'
+    + '<div class="row-v"><b>' + egp(d.totalValue) + '</b><span>ج.م</span></div></div>'
+    + '</div>';
+
   if (d.months && d.months.length) {
-    h += '<div class="card"><div class="card-h"><div class="card-t">شهر بشهر</div><div class="card-s">' + d.months.length + ' شهر</div></div>'
-      + '<div class="up-row up-head" style="grid-template-columns:1.4fr 1.4fr .8fr 1fr"><div>الشهر</div><div>الكمية</div><div>مرات</div><div>قيمة</div></div>'
+    var active = d.months.filter(function (m) { return m.qty > 0 || (m.box !== null && m.box !== undefined); });
+    h += '<div class="card"><div class="card-h"><div class="card-t">شهر بشهر</div>'
+      + '<div class="card-s">' + nf(active.length) + ' شهر فيه بيع</div></div>'
+      + '<div class="up-row up-head" style="grid-template-columns:1.3fr 1fr 1fr 1fr"><div>الشهر</div><div>علبة</div><div>كمية</div><div>قيمة</div></div>'
       + d.months.map(function (m) {
-          var zero = m.qty === 0;
-          return '<div class="up-row" style="grid-template-columns:1.4fr 1.4fr .8fr 1fr;' + (zero ? 'opacity:.45' : '') + '">'
-            + '<div>' + esc(m.label) + '</div><div>' + esc(qtyLabel(m)) + '</div><div>' + nf(m.occ) + '</div><div>' + egp(m.value) + '</div></div>';
+          var zero = !(m.qty > 0);
+          return '<div class="up-row" style="grid-template-columns:1.3fr 1fr 1fr 1fr' + (zero ? ';opacity:.45' : '') + '">'
+            + '<div>' + esc(m.label) + '</div>'
+            + '<div>' + ((m.box === null || m.box === undefined) ? '—' : nf(m.box, 2)) + '</div>'
+            + '<div>' + esc(qtyLabel(m)) + '</div>'
+            + '<div>' + egp(m.value) + '</div></div>';
         }).join('') + '</div>';
   }
+  h += '</div>';
   return h;
+}
+
+/* ---------- قوايم «قرب يخلص» و«خلص رصيده» ---------- */
+function openAlerts(kind) {
+  APP.alertKind = (String(kind) === 'out') ? 'out' : 'low';
+  if (APP.screen !== 'alerts') APP.alertBack = APP.screen || 'dash';
+  APP.screen = 'alerts';
+  APP.alertData = null;
+  APP.alertErr = '';
+  render();
+  jsonpGet(API_BASE + '?page=alerts&kind=' + APP.alertKind + '&limit=300', function (d) {
+    if (APP.screen !== 'alerts') return;
+    if (d && d.ok) APP.alertData = d;
+    else APP.alertErr = (d && d.error) || 'مقدرتش أجيب القايمة دلوقتي — جرّب تحديث.';
+    render();
+  });
+}
+function alertsBack() { APP.screen = APP.alertBack || 'dash'; render(); }
+
+function screenAlerts() {
+  var kind = APP.alertKind || 'low';
+  var isOut = kind === 'out';
+  var d = APP.alertData;
+  var title = isOut ? 'خلص رصيده' : 'قرب يخلص';
+  var h = '<div class="card" style="margin-top:0">'
+    + '<div class="card-h" style="align-items:flex-start">'
+    + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">' + title + '</div>'
+    + '<div class="card-s" style="margin-top:3px">'
+    + (isOut ? 'أصناف اتباعت ومش موجودة في تصدير المخزون' : 'أصناف رصيدها يكفي أقل من شهر بمعدل بيعها')
+    + '</div></div>'
+    + '<button class="mchip" onclick="alertsBack()">رجوع</button></div>';
+
+  if (APP.alertErr) {
+    return h + '<div class="empty"><div class="empty-t">' + esc(APP.alertErr) + '</div></div></div>';
+  }
+  if (!d) {
+    return h + '<div class="skel sk-line" style="width:55%"></div><div class="skel sk-line"></div>'
+      + '<div class="skel sk-line"></div><div class="skel sk-line" style="width:70%"></div></div>';
+  }
+  var n = isOut ? d.out : d.low;
+  h += '<div class="card-s" style="margin-top:6px">' + nf(n) + ' صنف'
+    + (d.period && d.period.months ? ' · على ' + nf(d.period.months) + ' شهر من الملف' : '')
+    + (d.at ? ' · محسوبة ' + esc(d.at) : '') + '</div>';
+  if (d.note) h += '<div class="card-s" style="margin-top:6px;color:var(--warn)">' + esc(d.note) + '</div>';
+  if (!d.items || !d.items.length) {
+    h += '<div class="empty"><div class="empty-ico">' + I.empty + '</div>'
+      + '<div class="empty-t">مفيش صنف في القايمة دي</div>'
+      + '<div class="empty-s">' + (isOut ? 'كل اللي اتباع موجود في تصدير المخزون.' : 'مفيش صنف رصيده أقل من شهر دلوقتي.') + '</div></div>';
+    return h + '</div>';
+  }
+  h += '<div style="margin-top:8px">' + d.items.map(function (it) {
+    var sub, val, unit;
+    if (isOut) {
+      sub = 'مباع ' + nf(it.soldBoxes, 2) + ' علبة' + (it.months ? ' في ' + nf(it.months) + ' شهر' : '')
+        + (it.last ? ' · آخر بيع ' + esc(it.last) : '')
+        + (it.why ? ' · ' + esc(it.why) : '');
+      val = nf(it.soldBoxes, 0); unit = 'مباع';
+    } else {
+      sub = 'تغطية ' + nf(it.cover, 1) + ' شهر · مخزون ' + nf(it.stockBoxes, 2) + ' علبة'
+        + ' · بيمشي ' + nf(it.avgBoxes, 2) + ' علبة/شهر' + (it.last ? ' · آخر بيع ' + esc(it.last) : '');
+      val = nf(it.cover, 1); unit = 'شهر';
+    }
+    return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')">'
+      + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
+      + '<div class="row-s">كود ' + esc(it.code) + ' · ' + sub + '</div></div>'
+      + '<div class="row-v"><b>' + val + '</b><span>' + unit + '</span></div></div>';
+  }).join('') + '</div>';
+  if (d.total > d.items.length) {
+    h += '<div class="card-s" style="margin-top:8px">بيظهر أول ' + nf(d.items.length) + ' من ' + nf(d.total) + '.</div>';
+  }
+  return h + '</div>';
 }
 
 /* ---------- تصحيح معامل التحويل ---------- */
