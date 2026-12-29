@@ -2822,38 +2822,64 @@ function orderHide(code) {
   var d = APP.orderData || {};
   var nm = '';
   (d.low || []).concat(d.out || []).forEach(function (x) { if (String(x.code) === String(code)) nm = x.name; });
-  d.msg = 'بيتحفظ…';
-  render();
+  var codeS = String(code);
+  /* بنشيل الصف من مكانه وبنسيب العرض زي ما هو — مفيش إعادة رسم للقايمة */
+  var row = document.querySelector('[data-ocode="' + codeS.replace(/"/g, '') + '"]');
+  var box = row ? row.parentNode : null;
+  var next = row ? row.nextSibling : null;
+  var kindRemoved = row ? String(row.getAttribute('data-okind') || '') : '';
+  if (row && box) box.removeChild(row);
+  APP.hiddenCodes[codeS] = 1;
+  d.hidden = (d.hidden || []).concat([{ code: codeS, name: nm, at: '' }]);
+  var paintCounts = function () {
+    var cnt = document.getElementById('orderCounts');
+    var n = APP.orderN || { low: 0, out: 0 };
+    if (cnt) cnt.textContent = nf(n.low) + ' قرب يخلص · ' + nf(n.out) + ' خلص'
+      + (n.hid ? (' · ' + nf(n.hid) + ' محذوفة') : '');
+  };
+  if (!APP.orderN) APP.orderN = { low: 0, out: 0 };
+  if (kindRemoved === 'out') APP.orderN.out = Math.max(0, APP.orderN.out - 1);
+  else APP.orderN.low = Math.max(0, APP.orderN.low - 1);
+  paintCounts();
+  var restore = function () {
+    if (row && box) box.insertBefore(row, next || null);
+    delete APP.hiddenCodes[codeS];
+    d.hidden = (d.hidden || []).filter(function (x) { return String(x.code) !== codeS; });
+  };
   fetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'orderHide', code: String(code), name: nm }) })
+                    body: JSON.stringify({ action: 'orderHide', code: codeS, name: nm }) })
     .then(function (r) { return r.json(); })
     .then(function (r) {
-      if (!r || !r.ok) { d.msg = 'مقدرتش أحذف: ' + ((r && r.error) || ''); render(); return; }
-      var h = d.hidden || [];
-      if (!h.filter(function (x) { return String(x.code) === String(code); }).length) h.push({ code: String(code), name: nm, at: '' });
-      d.hidden = h;
-      APP.hiddenCodes[String(code)] = 1;
-      d.msg = '';
-      render();
+      if (!r || !r.ok) {
+        restore();
+        d.msg = 'مقدرتش أحذفه: ' + ((r && r.error) || '');
+        render();
+      }
     })
-    .catch(function (e) { d.msg = 'مقدرتش أحذف — اتأكد من النت: ' + e.message; render(); });
+    .catch(function (e) { restore(); d.msg = 'مقدرتش أحذفه — اتأكد من النت'; render(); });
 }
 
 function orderShow(code) {
   var d = APP.orderData || {};
-  d.msg = 'بيرجع…';
-  render();
+  var codeS = String(code);
+  var row = document.querySelector('[data-ohide="' + codeS.replace(/"/g, '') + '"]');
+  var box = row ? row.parentNode : null;
+  var next = row ? row.nextSibling : null;
+  if (row && box) box.removeChild(row);
+  delete APP.hiddenCodes[codeS];
+  d.hidden = (d.hidden || []).filter(function (x) { return String(x.code) !== codeS; });
+  var restore = function () {
+    if (row && box) box.insertBefore(row, next || null);
+    APP.hiddenCodes[codeS] = 1;
+    d.hidden = (d.hidden || []).concat([{ code: codeS, name: '', at: '' }]);
+  };
   fetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'orderShow', code: String(code) }) })
+                    body: JSON.stringify({ action: 'orderShow', code: codeS }) })
     .then(function (r) { return r.json(); })
     .then(function (r) {
-      if (!r || !r.ok) { d.msg = 'مقدرتش أرجّعه: ' + ((r && r.error) || ''); render(); return; }
-      d.hidden = (d.hidden || []).filter(function (x) { return String(x.code) !== String(code); });
-      delete APP.hiddenCodes[String(code)];
-      d.msg = '';
-      render();
+      if (!r || !r.ok) { restore(); d.msg = 'مقدرتش أرجّعه: ' + ((r && r.error) || ''); render(); }
     })
-    .catch(function (e) { d.msg = 'مقدرتش أرجّعه — اتأكد من النت: ' + e.message; render(); });
+    .catch(function (e) { restore(); d.msg = 'مقدرتش أرجّعه — اتأكد من النت'; render(); });
 }
 
 function toggleHiddenList() { APP.showHidden = !APP.showHidden; render(); }
@@ -2870,7 +2896,7 @@ function orderRow(it, kind) {
   var covVal = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
   var covUnit = (it.cover === null || it.cover === undefined)
     ? (it.basis === 'unit' ? 'من غير معامل علبة' : 'مش محسوبة') : 'شهر';
-  return '<div class="row" style="cursor:pointer;align-items:flex-start" onclick="openItem(\'' + esc(it.code) + '\')">'
+  return '<div class="row" data-ocode="' + esc(it.code) + '" data-okind="' + kind + '" style="cursor:pointer;align-items:flex-start" onclick="openItem(\'' + esc(it.code) + '\')">'
     + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
     + '<div class="row-s">كود ' + esc(it.code) + (isOut ? ' · خلص رصيده' : '')
     + (it.last ? ' · آخر بيع ' + esc(it.last) : '') + '</div>'
@@ -2912,8 +2938,9 @@ function screenOrder() {
   });
   var lowN = (d.low || []).filter(function (x) { return !isHid(x.code); }).length;
   var outN = (d.out || []).filter(function (x) { return !isHid(x.code); }).length;
+  APP.orderN = { low: lowN, out: outN };
 
-  h += '<div class="card-s" style="margin-top:6px">' + nf(lowN) + ' قرب يخلص · ' + nf(outN) + ' خلص'
+  h += '<div class="card-s" id="orderCounts" style="margin-top:6px">' + nf(lowN) + ' قرب يخلص · ' + nf(outN) + ' خلص'
     + (hid.length ? ' · ' + nf(hid.length) + ' محذوفة' : '')
     + (d.period && d.period.months ? ' · المعدلات على ' + nf(d.period.months) + ' شهر من الملف' : '')
     + (d.at ? ' · محسوبة ' + esc(d.at) : '') + '</div>';
@@ -2929,7 +2956,7 @@ function screenOrder() {
       h += '<div class="card-s" style="margin-bottom:8px;line-height:1.7">الأصناف دي مش بتظهر في القايمة ومش هتترجع لوحدها بعد أي استيراد. '
         + 'دوس «استرجاع» ترجع زي ما كانت.</div>'
         + hid.map(function (x) {
-            return '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.name || x.code) + '</div>'
+            return '<div class="row" data-ohide="' + esc(x.code) + '"><div class="row-main"><div class="row-t">' + esc(x.name || x.code) + '</div>'
               + '<div class="row-s">كود ' + esc(x.code) + (x.at ? ' · اتحذف ' + esc(x.at) : '') + '</div></div>'
               + '<button class="mchip" style="padding:7px 11px;font-size:11.5px;color:var(--ok);border-color:#BFE3DA" '
               + 'onclick="orderShow(\'' + esc(x.code) + '\')">استرجاع</button></div>';
