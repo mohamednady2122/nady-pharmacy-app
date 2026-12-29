@@ -2640,7 +2640,9 @@ function moveLedHtml(m) {
     + '<div class="card-s" style="line-height:1.8">'
     + (d.firstDate ? ('من ' + esc(niceDate_(d.firstDate)) + ' لـ ' + esc(niceDate_(d.lastDate))) : '')
     + ' · ' + nf((d.movements || []).length) + ' حركة'
-    + ' · الرصيد دلوقتي <b>' + nf(d.balanceBox, 2) + ' ' + uw + '</b></div>'
+    + ' · الرصيد دلوقتي ' + (Number(d.balanceBox) < 0
+        ? '<b>ناقص مشتريات في الملف — ' + nf(Math.abs(d.balanceBox), 2) + ' ' + uw + '</b>'
+        : '<b>' + nf(d.balanceBox, 2) + ' ' + uw + '</b>') + '</div>'
     + (d.note ? '<div class="card-s" style="margin-top:6px;color:#8A5A00">' + esc(d.note) + '</div>' : '')
     + '</div>';
 
