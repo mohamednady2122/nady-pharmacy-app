@@ -493,6 +493,8 @@ function screenBody() {
   if (APP.screen === 'order') return screenOrder();
   if (APP.screen === 'find') return screenFind();
   if (APP.screen === 'debts') return screenDebts();
+  if (APP.screen === 'days') return screenDays();
+  if (APP.screen === 'expiry') return screenExpiry();
   if (APP.screen === 'items') return screenItems();
   if (APP.screen === 'stock') return screenStock();
   if (APP.screen === 'rates') return screenRates();
@@ -666,6 +668,11 @@ function screenDash() {
 
   h += openMonthNotice(d);
   h += '<button class="mchip" style="width:100%;padding:11px 8px;margin-top:10px" onclick="openDebts()">العملاء والمديونيات</button>';
+  h += '<div class="grid2" style="margin-top:10px">'
+    + '<button class="mchip" style="width:100%;padding:11px 8px" onclick="openDebts()">العملاء والمديونيات</button>'
+    + '<button class="mchip" style="width:100%;padding:11px 8px" onclick="openDays()">مبيعات يوم بيوم</button>'
+    + '</div>'
+    + '<button class="mchip" style="width:100%;padding:11px 8px;margin-top:8px" onclick="openExpiry()">تواريخ الصلاحية</button>';
 
   var last6 = (d.monthly || []).slice(-6);
   h += '<div class="card"><div class="card-h"><div class="card-t">' + (last6.length > 1 ? 'المبيعات آخر ' + last6.length + ' شهور' : 'المبيعات الشهرية') + '</div>'
@@ -1798,16 +1805,37 @@ function screenImports() {
       + '</div></div>';
     return h;
   }
-  h += '<div class="card"><div class="card-h"><div class="card-t">ملفات مستوردة</div><div class="card-s">' + rows.length + ' ملف</div></div>'
-    + rows.slice(0, 30).map(function (r) {
+  var groups = importGroups(rows);
+  h += '<div class="card"><div class="card-h"><div class="card-t">ملفات مستوردة</div>'
+    + '<div class="card-s">' + nf(groups.length) + ' ملف' + (rows.length > groups.length ? (' · ' + nf(rows.length) + ' محاولة') : '') + '</div></div>'
+    + groups.slice(0, 30).map(function (g) {
+      var r = g.last || {};
       var st = (r.status || '').toLowerCase();
       var cls = st.indexOf('fail') >= 0 || st.indexOf('error') >= 0 || st.indexOf('خطأ') >= 0 ? 'down' : (st ? 'up' : 'flat');
-      return '<div class="row"><div class="row-main"><div class="row-t">' + esc(r.fileName || r.id || 'ملف') + '</div>'
-        + '<div class="row-s">' + esc(r.type || '') + (r.rowsImported !== null ? ' · ' + nf(r.rowsImported) + ' سطر' : '') + (r.processedAt ? ' · ' + esc(niceDate_(r.processedAt)) : '') + '</div>'
+      var tiny = (Number(r.rowsImported) > 0 && Number(r.rowsImported) <= 2);
+      return '<div class="row"><div class="row-main"><div class="row-t">' + esc(g.name) + '</div>'
+        + '<div class="row-s">' + esc(r.type || '')
+        + (r.rowsImported !== null && r.rowsImported !== undefined ? (' · ' + nf(r.rowsImported) + ' سطر') : '')
+        + (g.tries > 1 ? (' · <b>' + nf(g.tries) + ' محاولة</b>') : '')
+        + (r.processedAt ? (' · ' + esc(niceDate_(r.processedAt))) : '') + '</div>'
+        + (tiny ? '<div class="row-s" style="color:#8A5A00">ملف فيه سطرين بس — مش استيراد كامل، أغلبه تجربة.</div>' : '')
         + (r.note ? '<div class="row-s">' + esc(r.note) + '</div>' : '') + '</div>'
         + '<div class="row-v"><span class="pill ' + cls + '">' + esc(r.status || 'بانتظار') + '</span></div></div>';
     }).join('') + '</div>';
   return h;
+}
+
+/* نفس الملف اترفع أكتر من مرة = محاولات، مش استيرادات متعددة */
+function importGroups(rows) {
+  var by = {}, order = [];
+  rows.forEach(function (r) {
+    var k = String(r.fileName || r.id || 'ملف').trim();
+    if (!by[k]) { by[k] = { name: k, tries: 0, ok: 0, last: r }; order.push(k); }
+    by[k].tries++;
+    var st = String(r.status || '').toLowerCase();
+    if (st && st.indexOf('fail') < 0 && st.indexOf('error') < 0 && st.indexOf('خطأ') < 0) by[k].ok++;
+  });
+  return order.map(function (k) { return by[k]; });
 }
 
 /* ---------- upload ---------- */
@@ -1950,10 +1978,18 @@ function postUpload(action) {
   APP.upload.stage = action === 'run' ? 'saving' : 'working';
   APP.upload.pendingAction = action;
   render();
-  fetch(API_BASE, { method: 'POST', mode: 'no-cors', body: body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
-    .then(function () { pollUpload(0); })
+  /* الكود بيتولد على التليفون قبل الإرسال، فالطلب ليه رقم من أول لحظة — والبصمة بتفضل معاه لو النت قطع */
+  fetch(API_BASE, { method: 'POST', body: body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+    .then(function (r) { return r.text(); })
+    .then(function (t) {
+      var d = null;
+      try { d = JSON.parse(t); } catch (e) { d = null; }
+      if (d && d.ok) { showResult(d); return; }          /* خلص بسرعة — مفيش داعي للانتظار */
+      if (d && d.locked) { APP.upload.stage = 'error'; APP.upload.error = d.error || 'محتاج كود الجهاز'; render(); return; }
+      if (d && d.error && !d.ok) { APP.upload.stage = 'error'; APP.upload.error = d.error; render(); return; }
+      pollUpload(0);                                      /* السيرفر لسه شغال — بنسأل عن الحالة */
+    })
     .catch(function () {
-      /* النت قطع؟ بنعيد بنفس البيانات مرتين قبل ما نقول له إن فيه مشكلة */
       var tries = (APP.upload.sendTries || 0);
       if (tries < 2) {
         APP.upload.sendTries = tries + 1;
@@ -1965,6 +2001,40 @@ function postUpload(action) {
       APP.upload.error = 'الإرسال وقف في النص. البيانات لسه محفوظة على التليفون — دوس «كمّل من نفس المكان».';
       render();
     });
+}
+
+/* نتيجة جاهزة: معاينة أو محفوظ */
+function showResult(dd) {
+  var up = APP.upload || {};
+  if (up.pendingAction === 'stage') { /* مرحلة تجهيز: نكمل الحفظ على دفعات */
+    if (dd.phase !== 'staged') { pollUpload(0); return; }
+    APP.upload.stage = 'saving';
+    APP.upload.total = dd.total || 0;
+    APP.upload.processed = 0;
+    APP.upload.mapNote = dd.mapNote || '';
+    render();
+    runChunk();
+    return;
+  }
+  if (up.pendingAction === 'run') {
+    APP.upload.processed = dd.processed || 0;
+    APP.upload.total = dd.total || 0;
+    if (dd.done) {
+      APP.upload = { stage: 'saved', result: { typeLabel: 'مبيعات', rows: dd.processed || 0,
+        importId: dd.importId || '', items: dd.items || 0,
+        newInvoices: dd.newInvoices, skippedInvoices: dd.skippedInvoices,
+        fileNote: dd.note || 'اتجمّع في إحصاءات الأصناف — الأرقام ظاهرة في معدل بيع الأصناف.' } };
+      render(); load(); return;
+    }
+    APP.upload.stage = 'saving'; render(); runChunk(); return;
+  }
+  if (up.pendingAction === 'commit') {
+    APP.upload = { stage: 'saved', result: dd }; render(); load();
+    setTimeout(function () { load(); }, 2500); return;
+  }
+  APP.upload = { stage: 'preview', preview: dd, b64: APP.upload.b64, token: APP.upload.token,
+                 name: APP.upload.name, type: dd.type };
+  render();
 }
 
 function resumeUpload() {
@@ -1983,9 +2053,12 @@ function mbTxt(b) {
 function pollUpload(tries) {
   var up = APP.upload || {};
   if (!up.token) return;
-  var maxTries = up.pendingAction === 'run' ? 120 : 24;
+  var maxTries = up.pendingAction === 'run' ? 200 : 120;   /* ملف ٥ ميجا بياخد دقايق على السيرفر */
+  if (!up.waitStart) up.waitStart = Date.now();
   if (tries > maxTries) {
-    APP.upload = { stage: 'error', error: 'السيرفر اتأخر في الرد. جرّب تاني.' };
+    APP.upload.stage = 'error';
+    APP.upload.error = 'السيرفر خد وقت أطول من المتوقع (' + Math.round((Date.now() - up.waitStart) / 1000)
+      + ' ثانية). البيانات لسه على تليفونك — دوس «كمّل من نفس المكان» ومش هتحتاج تختار الملف تاني.';
     render(); return;
   }
   var cbName = 'nadyup' + Date.now();
@@ -2384,6 +2457,180 @@ function screenFind() {
         + (f.res.total > its.length ? ' — بيظهر أول ' + nf(its.length) : '') + '</div>'
         + '<div style="margin-top:6px">' + its.map(findRow).join('') + '</div>';
     }
+  }
+  return h + '</div>';
+}
+
+/* ---------- مبيعات يوم بيوم: من سطور تصدير e-Stock، ومقارنة برقم التقارير ---------- */
+function openDays(m) {
+  if (APP.screen !== 'days') APP.daysBack = APP.screen || 'dash';
+  APP.screen = 'days';
+  APP.days = APP.days || {};
+  if (m) APP.days.month = m;
+  loadDays();
+}
+function daysBack() { APP.screen = APP.daysBack || 'dash'; render(); }
+
+function loadDays() {
+  var st = APP.days = APP.days || {};
+  st.busy = true; st.err = '';
+  render();
+  var q = 'days' + (st.month ? ('&m=' + encodeURIComponent(st.month)) : '');
+  getJson(q, function (d, why) {
+    st.busy = false;
+    if (!d || !d.ok) { st.err = (d && d.error) || why || 'مقدرتش أقرا المبيعات'; render(); return; }
+    st.data = d; st.month = d.month; render();
+  });
+}
+
+function daysShift(n) {
+  var m = (APP.days && APP.days.month) || '';
+  if (!m) return;
+  var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)) + n;
+  if (mo < 1) { mo = 12; y--; }
+  if (mo > 12) { mo = 1; y++; }
+  APP.days.month = y + '-' + ('0' + mo).slice(-2);
+  loadDays();
+}
+
+function dayRow(x) {
+  var v = Number(x.raw) || 0;
+  return '<div class="row"><div class="row-main">'
+    + '<div class="row-t">' + esc(niceDate_(x.d)) + '</div>'
+    + '<div class="row-s">' + (x.n ? (nf(x.n) + ' سطر') : 'مفيش بيع مسجّل') + '</div></div>'
+    + '<div class="row-v"><b>' + (v ? egp2(v) : '0') + '</b><span>ج.م</span></div></div>';
+}
+
+function screenDays() {
+  var st = APP.days || {};
+  var h = '<div class="card" style="margin-top:0"><div class="card-h" style="align-items:flex-start">'
+    + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">مبيعات يوم بيوم</div>'
+    + '<div class="card-s" style="margin-top:3px">' + (st.month ? esc(monthName(st.month)) : '') + '</div></div>'
+    + '<button class="mchip" onclick="daysBack()">رجوع</button></div>';
+  if (st.err) {
+    return h + '<div class="card-s" style="color:var(--bad);margin-top:10px">' + esc(st.err) + '</div>'
+      + '<button class="mchip" style="width:100%;margin-top:10px" onclick="loadDays()">جرّب تاني</button></div>';
+  }
+  if (st.busy || !st.data) return h + '<div class="card-s" style="margin-top:10px">بيقرا المبيعات…</div></div>';
+
+  var d = st.data, days = d.days || [];
+  var total = 0, closed = 0;
+  days.forEach(function (x) { total += (Number(x.raw) || 0); if (!(Number(x.raw) > 0)) closed++; });
+  var ms = d.monthStat || null;
+  var sheetV = ms ? Number(ms.sales) : null;
+  var diff = (sheetV === null || !isFinite(sheetV)) ? null : (total - sheetV);
+  var pct = (diff === null || !sheetV) ? null : (diff / sheetV * 100);
+  var matched = (pct !== null && Math.abs(pct) <= 0.5);
+
+  h += '<div class="grid2" style="margin-top:10px">'
+    + kpi('مجموع الأيام', egp2(total), 'ج.م', nf(days.length) + ' يوم · ' + nf(closed) + ' يوم مقفول', I.trend, 'teal')
+    + kpi('رقم التقارير', sheetV === null ? '—' : egp2(sheetV), 'ج.م',
+          ms ? ('من ملف الفواتير · ' + nf(ms.invoices) + ' فاتورة') : 'مش متاح', I.coins, '')
+    + '</div>';
+
+  if (diff !== null) {
+    h += '<div class="card-s" style="margin-top:10px;line-height:1.9">'
+      + 'الفرق بين الملفين: <b>' + (diff >= 0 ? '+' : '') + egp2(diff) + ' ج.م</b>'
+      + (pct === null ? '' : (' (' + (pct >= 0 ? '+' : '') + (Math.round(pct * 10) / 10) + '%)'))
+      + '<br><span style="color:var(--muted)">أرقام الأيام من تصدير المبيعات الخام، ورقم التقارير من ملف الفواتير — '
+      + 'الاتنين من ملفاته، والفرق بينهم مش خطأ في الحساب.</span></div>';
+  }
+  if (d.skipWhy && d.skipWhy.shifted) {
+    h += '<div class="card-s" style="margin-top:8px;line-height:1.8;color:#8A5A00">'
+      + 'استبعدنا ' + nf(d.skipWhy.shifted) + ' سطر تالف من الملف (خانة الاسم فيهم رقم عشري أو كمية مستحيلة في سطر واحد) '
+      + 'عشان ميكبّرش الرقم — مش محسوبين في أي يوم.</div>';
+  }
+
+  h += '<div class="grid2" style="margin-top:12px">'
+    + '<button class="mchip" style="width:100%" onclick="daysShift(-1)">الشهر اللي فات</button>'
+    + '<button class="mchip" style="width:100%" onclick="daysShift(1)">الشهر اللي بعده</button>'
+    + '</div>';
+
+  h += days.length
+    ? '<div style="margin-top:10px">' + days.map(dayRow).join('') + '</div>'
+    : '<div class="empty"><div class="empty-t">مفيش أيام في الشهر ده</div></div>';
+  return h + '</div>';
+}
+
+/* ---------- تواريخ الصلاحية: منتهي / شهرين / ٦ شهور / مفيش تاريخ ---------- */
+function openExpiry() {
+  if (APP.screen !== 'expiry') APP.expiryBack = APP.screen || 'dash';
+  APP.screen = 'expiry';
+  if (!APP.expiry || !APP.expiry.data) { APP.expiry = { busy: true, err: '', data: null }; loadExpiry(); }
+  render();
+}
+function expiryBack() { APP.screen = APP.expiryBack || 'dash'; render(); }
+
+function loadExpiry() {
+  APP.expiry = APP.expiry || { busy: true, err: '', data: null };
+  APP.expiry.busy = true; APP.expiry.err = '';
+  render();
+  getJson('expiry', function (d, why) {
+    APP.expiry.busy = false;
+    if (!d || !d.ok) { APP.expiry.err = (d && d.error) || why || 'مقدرتش أقرا تواريخ الصلاحية'; render(); return; }
+    APP.expiry.data = d; render();
+  });
+}
+
+function expRow(it) {
+  var v = Number(it.value) || 0;
+  return '<div class="row"><div class="row-main">'
+    + '<div class="row-t">' + esc(it.name || it.code) + '</div>'
+    + '<div class="row-s">كود ' + esc(it.code)
+    + (it.expiryMonth ? (' · ينتهي ' + esc(it.expiryMonth)) : '')
+    + ' · ' + nf(it.qty) + ' ' + esc(it.unit || '') + '</div></div>'
+    + '<div class="row-v"><b>' + (v ? egp2(v) : '—') + '</b><span>ج.م تكلفة</span></div></div>';
+}
+
+function expSection(title, items, sums, color, note) {
+  if (!items || !items.length) return '';
+  return '<div class="card" style="margin-top:12px"><div class="card-h" style="align-items:flex-start">'
+    + '<div style="min-width:0;flex:1"><div class="card-t" style="color:' + color + '">' + esc(title) + '</div>'
+    + (note ? '<div class="card-s" style="margin-top:3px">' + esc(note) + '</div>' : '') + '</div>'
+    + '<div class="row-v"><b>' + nf(items.length) + '</b><span>' + egp2(sums) + ' ج.م</span></div></div>'
+    + items.map(expRow).join('') + '</div>';
+}
+
+function screenExpiry() {
+  var st = APP.expiry || { busy: true, err: '', data: null };
+  var h = '<div class="card" style="margin-top:0"><div class="card-h" style="align-items:flex-start">'
+    + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">تواريخ الصلاحية</div>'
+    + '<div class="card-s" style="margin-top:3px">من ملف التواريخ'
+    + (st.data && st.data.source ? (' · ' + esc(st.data.source)) : '') + '</div></div>'
+    + '<button class="mchip" onclick="expiryBack()">رجوع</button></div>';
+  if (st.err) {
+    return h + '<div class="card-s" style="color:var(--bad);margin-top:10px">' + esc(st.err) + '</div>'
+      + '<button class="mchip" style="width:100%;margin-top:10px" onclick="loadExpiry()">جرّب تاني</button></div>';
+  }
+  if (st.busy || !st.data) return h + '<div class="card-s" style="margin-top:10px">بيقرا التواريخ…</div></div>';
+  var d = st.data;
+  if (d.empty) return h + '<div class="empty"><div class="empty-t">مفيش ملف تواريخ مستورد</div>'
+    + '<div class="empty-s">ارفع تصدير «تواريخ» من e-Stock.</div></div></div>';
+
+  var c = d.counts || {}, sm = d.sums || {};
+  h += '<div class="grid2" style="margin-top:10px">'
+    + kpi('منتهي', nf(c.expired || 0), 'صنف', egp2(sm.expired || 0) + ' ج.م', I.empty, 'teal')
+    + kpi('خلال شهرين', nf(c.m2 || 0), 'صنف', egp2(sm.m2 || 0) + ' ج.م', I.trend, 'teal')
+    + '</div>'
+    + '<div class="grid2" style="margin-top:10px">'
+    + kpi('شهرين لـ ٦ شهور', nf(c.m6 || 0), 'صنف', egp2(sm.m6 || 0) + ' ج.م', I.box, '')
+    + kpi('مفيش تاريخ', nf(c.none || 0), 'صنف', egp2(sm.none || 0) + ' ج.م', I.items, '')
+    + '</div>';
+
+  h += expSection('منتهي بالفعل', d.buckets.expired, sm.expired, 'var(--bad)', 'الصلاحية عدّت — الأفضل يتشال من الرف');
+  h += expSection('بينتهي خلال شهرين', d.buckets.m2, sm.m2, '#8A5A00', 'حرّكهم الأول قبل ما يقفلوا');
+  h += expSection('بينتهي خلال ٦ شهور', d.buckets.m6, sm.m6, 'var(--navy)', 'خطة الشراء والبيع');
+
+  if (d.nodateSample && d.nodateSample.length) {
+    h += '<div class="card" style="margin-top:12px"><div class="card-h" style="align-items:flex-start">'
+      + '<div style="min-width:0;flex:1"><div class="card-t">مفيش تاريخ صلاحية</div>'
+      + '<div class="card-s" style="margin-top:3px">' + nf(c.none) + ' صنف · ' + egp2(sm.none) + ' ج.م — أول ' + nf(d.nodateSample.length) + ' بس</div></div></div>'
+      + d.nodateSample.map(function (it) {
+          return '<div class="row"><div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
+            + '<div class="row-s">كود ' + esc(it.code) + ' · ' + nf(it.qty) + ' ' + esc(it.unit || '') + '</div></div>'
+            + '<div class="row-v"><b>' + (it.value ? egp2(it.value) : '—') + '</b><span>ج.م</span></div></div>';
+        }).join('')
+      + '<div class="card-s" style="margin-top:8px">التواريخ دي مش في تصدير e-Stock — بتظهر هنا بدل ما تختفي.</div></div>';
   }
   return h + '</div>';
 }
