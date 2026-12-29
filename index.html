@@ -2636,6 +2636,8 @@ function paintMoveLedger() {
 function moveTypeAr(t) {
   if (t === 'purchase') return 'مشتريات';
   if (t === 'sale') return 'بيع';
+  if (t === 'return') return 'مرتجع';
+  if (t === 'pret') return 'مرتجع مشتريات';
   if (t === 'count') return 'جرد';
   return t || '';
 }
@@ -2655,6 +2657,11 @@ function moveLedHtml(m) {
     + ' · الرصيد دلوقتي ' + (Number(d.balanceBox) < 0
         ? '<b>ناقص مشتريات في الملف</b>'
         : '<b>' + nf(d.balanceBox, 2) + ' ' + uw + '</b>') + '</div>'
+    + (d.openingDerived
+        ? '<div class="card-s" style="margin-top:4px">الرصيد الافتتاحي محسوب من الجرد الحالي</div>'
+        : '<div class="card-s" style="margin-top:4px">مفيش جرد للصنف ده — الافتتاحي صفر</div>')
+    + (d.openFlag === 'negative'
+        ? '<div class="card-s" style="margin-top:4px;color:#8A5A00">الحركة أكبر من الجرد — الافتتاحي اتحسب صفر، والصنف محتاج جرد</div>' : '')
     + (d.note ? '<div class="card-s" style="margin-top:6px;color:#8A5A00">' + esc(d.note) + '</div>' : '')
     + '</div>';
 
@@ -2681,8 +2688,28 @@ function moveLedHtml(m) {
     + '<div class="led-h"><span>الحركة</span><span>الرصيد</span></div>'
     + '<div class="led-r led-open">'
     + '<div class="led-t">رصيد افتتاحي</div>'
-    + '<div class="led-m">—</div><div class="led-b"><span dir="ltr">0.00</span></div></div>'
+    + '<div class="led-m">—</div><div class="led-b"><span dir="ltr">' + nf(d.opening || 0, 2) + '</span></div></div>'
     + rows + '</div>';
+
+  /* قفل الكشف: رصيد الحركة مقابل جرده هو — الفرق بيتقال صريح بدل ما الشاشتين يتناقضوا في السر */
+  var balX = Number(d.balanceBox) || 0;
+  var stkX = (d.stockBoxes === undefined || d.stockBoxes === null) ? null : Number(d.stockBoxes);
+  var difX = (stkX === null) ? null : Math.round((balX - stkX) * 100) / 100;
+  function reconRow(lbl, val, col) {
+    return '<div class="led-r"><div class="led-t">' + lbl + '</div><div class="led-m">—</div>'
+      + '<div class="led-b">' + (val === null ? '—'
+        : '<span dir="ltr"' + (col ? ' style="color:' + col + '"' : '') + '>' + nf(val, 2) + '</span>') + '</div></div>';
+  }
+  h += '<div class="card" style="margin-top:10px">'
+    + '<div class="card-h"><div class="card-t">الحساب والجرد</div>'
+    + '<div class="card-s">بال' + esc(uw) + '</div></div>'
+    + reconRow('رصيد الحركة', balX, '')
+    + reconRow('الجرد', stkX, '')
+    + reconRow('الفرق', difX, (difX === null ? '' : (difX === 0 ? 'var(--ok)' : '#8A5A00')))
+    + (difX === null
+        ? '<div class="card-s" style="margin-top:6px">الصنف مش في تصدير المخزون — مفيش رقم جرد نقارن بيه</div>'
+        : (difX === 0 ? '' : '<div class="card-s" style="margin-top:6px;color:#8A5A00">الفرق مش صفر — فرق مستندات مش حساب: حركة ناقصة، أو مرتجع بوحدة تانية، أو جرد لسه مش مستورد</div>'))
+    + '</div>';
   return h;
 }
 
