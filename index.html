@@ -3032,9 +3032,9 @@ function orderRow(it, kind) {
     + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
     + '<div class="row-s">كود ' + esc(it.code) + (isOut ? ' · خلص رصيده' : '')
     + (it.last ? ' · آخر بيع ' + esc(it.last) : '') + '</div>'
-    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">'
+    + '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">'
     + alertFig('الرصيد', stockVal, stockUnit)
-    + alertFig('معدل الشهر', nf(it.avgBoxes, 2), uw + '/شهر')
+    + alertFig('المعدل', nf(it.avgBoxes, 2), uw + '/شهر')
     + alertFig('التغطية', covVal, covUnit)
     + alertFig('إجمالي المباع', soldVal, soldUnit)
     + '</div></div>'
@@ -3148,10 +3148,10 @@ function alertsBack() { navBack(function () { APP.screen = APP.alertBack || 'das
 
 /* صف التنبيه: الرصيد ومعدل البيع والتغطية — التلاتة ظاهرين جنب بعض بأسمائهم ووحداتهم */
 function alertFig(label, value, unit) {
-  return '<div style="text-align:center">'
-    + '<div style="font-size:14px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums">' + value + '</div>'
-    + '<div style="font-size:10px;color:var(--muted);margin-top:1px">' + esc(label) + '</div>'
-    + '<div style="font-size:9.5px;color:var(--muted);opacity:.85">' + esc(unit) + '</div></div>';
+  return '<div style="text-align:center;min-width:0">'
+    + '<div style="font-size:15px;line-height:1.15;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums;white-space:nowrap">' + value + '</div>'
+    + '<div style="font-size:10px;line-height:1.25;color:var(--muted);margin-top:2px">' + esc(label) + '</div>'
+    + '<div style="font-size:9px;line-height:1.2;color:var(--muted);opacity:.85;white-space:nowrap">' + esc(unit) + '</div></div>';
 }
 
 function alertRow(it, isOut) {
@@ -3166,9 +3166,9 @@ function alertRow(it, isOut) {
     + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
     + '<div class="row-s">كود ' + esc(it.code) + (it.last ? ' · آخر بيع ' + esc(it.last) : '')
     + (isOut ? ' · مباع ' + nf(it.soldBoxes, 2) + ' ' + uw : '') + '</div>'
-    + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">'
+    + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">'
     + alertFig('الرصيد', stockVal, stockUnit)
-    + alertFig('معدل البيع', nf(it.avgBoxes, 2), uw + '/شهر')
+    + alertFig('المعدل', nf(it.avgBoxes, 2), uw + '/شهر')
     + alertFig('التغطية', covVal, covUnit)
     + '</div></div></div>';
 }
