@@ -3022,7 +3022,7 @@ function orderRow(it, kind) {
   var stockUnit = hasStock ? 'علبة' : 'مش في المخزون';
   var covVal = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
   var covUnit = (it.cover === null || it.cover === undefined)
-    ? (it.basis === 'unit' ? 'من غير معامل علبة' : 'مش محسوبة') : 'شهر';
+    ? (it.basis === 'unit' ? 'بلا معامل' : 'مش محسوبة') : 'شهر';
   /* إجمالي المباع على مدار التاريخ — بنفس وحدة الصنف زي باقي الأرقام */
   var isUnitBasis = (it.basis === 'unit');
   var soldRaw = isUnitBasis ? it.soldUnits : it.soldBoxes;
@@ -3151,7 +3151,7 @@ function alertFig(label, value, unit) {
   return '<div style="text-align:center;min-width:0">'
     + '<div style="font-size:15px;line-height:1.15;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums;white-space:nowrap">' + value + '</div>'
     + '<div style="font-size:10px;line-height:1.25;color:var(--muted);margin-top:2px">' + esc(label) + '</div>'
-    + '<div style="font-size:9px;line-height:1.2;color:var(--muted);opacity:.85;white-space:nowrap">' + esc(unit) + '</div></div>';
+    + '<div style="font-size:9px;line-height:1.2;color:var(--muted);opacity:.85;overflow-wrap:anywhere">' + esc(unit) + '</div></div>';
 }
 
 function alertRow(it, isOut) {
