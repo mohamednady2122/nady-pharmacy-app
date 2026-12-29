@@ -2416,6 +2416,13 @@ function screenItem() {
   } else {
     stockSub = 'الصنف مش في تصدير المخزون';
   }
+  /* علم قراءة بس: سطر شراء مكتوب بوحدة مش مطابقة لسعره — التطبيق بيقول، ومش بيصلّح */
+  if (d.unitFlag) {
+    var ufS = d.unitFlag;
+    h += '<div class="card-s" style="margin-top:8px;color:#8A5A00;line-height:1.7">سطر الشراء مكتوب بوحدة مش مطابقة لسعره: '
+      + nf(ufS.qty, 2) + ' ' + esc(ufS.unit) + ' بسعر ' + nf(ufS.sale, 2) + ' ج.م للوحدة، وسعر البيع في تصدير المخزون '
+      + nf(ufS.sale * ufS.ratio, 2) + ' ج.م للعلبة. راجعه في e-Stock — التطبيق مش بيصلّح بياناته لوحده.</div>';
+  }
   var hasCover = !(d.coverMonths === null || d.coverMonths === undefined);
   var covSub = hasCover
     ? ('على متوسط ' + nf(d.avgBoxesPerMonth, 2) + ' علبة/شهر')
