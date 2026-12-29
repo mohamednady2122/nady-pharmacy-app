@@ -2862,14 +2862,23 @@ function orderBack() { APP.screen = APP.orderBack || 'dash'; render(); }
 function unitWord(basis) { return basis === 'unit' ? 'وحدة' : 'علبة'; }
 
 function orderRow(it, kind) {
-  var u = unitWord(it.basis);
-  var sub = (kind === 'low')
-    ? ('مخزون ' + nf(it.stockBoxes, 2) + ' علبة · بيمشي ' + nf(it.avgBoxes, 2) + ' ' + u + '/شهر · تغطية ' + nf(it.cover, 1) + ' شهر')
-    : ('خلص · كان بيمشي ' + nf(it.avgBoxes, 2) + ' ' + u + '/شهر' + (it.last ? ' · آخر بيع ' + esc(it.last) : ''));
-  return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(it.code) + '\')">'
+  var uw = unitWord(it.basis);
+  var isOut = (kind === 'out');
+  var hasStock = !(it.stockBoxes === null || it.stockBoxes === undefined);
+  var stockVal = hasStock ? nf(it.stockBoxes, 2) : (isOut ? 'مفيش' : '—');
+  var stockUnit = hasStock ? 'علبة' : 'مش في المخزون';
+  var covVal = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
+  var covUnit = (it.cover === null || it.cover === undefined)
+    ? (it.basis === 'unit' ? 'من غير معامل علبة' : 'مش محسوبة') : 'شهر';
+  return '<div class="row" style="cursor:pointer;align-items:flex-start" onclick="openItem(\'' + esc(it.code) + '\')">'
     + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
-    + '<div class="row-s">كود ' + esc(it.code) + ' · ' + sub + '</div></div>'
-    + '<div class="row-v"><b>' + egp(it.avgValue) + '</b><span>ج.م/شهر</span></div>'
+    + '<div class="row-s">كود ' + esc(it.code) + (isOut ? ' · خلص رصيده' : '')
+    + (it.last ? ' · آخر بيع ' + esc(it.last) : '') + '</div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">'
+    + alertFig('الرصيد', stockVal, stockUnit)
+    + alertFig('معدل الشهر', nf(it.avgBoxes, 2), uw + '/شهر')
+    + alertFig('التغطية', covVal, covUnit)
+    + '</div></div>'
     + '<button class="mchip" style="padding:7px 11px;font-size:11.5px;color:var(--bad);border-color:#F3C7C2" '
     + 'onclick="event.stopPropagation();orderHide(\'' + esc(it.code) + '\')">حذف</button></div>';
 }
@@ -2879,7 +2888,7 @@ function screenOrder() {
   var h = '<div class="card" style="margin-top:0">'
     + '<div class="card-h" style="align-items:flex-start">'
     + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">قايمة الطلب</div>'
-    + '<div class="card-s" style="margin-top:3px">اللي قرب يخلص واللي خلص، مرتّبين بقيمة البيع في الشهر — الأعلى أولاً</div></div>'
+    + '<div class="card-s" style="margin-top:3px">اللي خلص رصيده الأول، وبعده الأقل تغطية — التغطية بالأشهر</div></div>'
     + '<button class="mchip" onclick="orderBack()">رجوع</button></div>';
   if (APP.orderErr) return h + '<div class="empty"><div class="empty-t">' + esc(APP.orderErr) + '</div></div></div>';
   if (!d) return h + '<div class="skel sk-line" style="width:55%"></div><div class="skel sk-line"></div><div class="skel sk-line" style="width:70%"></div></div>';
@@ -2889,8 +2898,18 @@ function screenOrder() {
   var all = [];
   (d.low || []).forEach(function (x) { if (!isHid(x.code)) all.push({ it: x, kind: 'low' }); });
   (d.out || []).forEach(function (x) { if (!isHid(x.code)) all.push({ it: x, kind: 'out' }); });
-  /* الترتيب بقيمة البيع في الشهر: العلب والوحدات مش مقياس واحد، والجنيه مقياس واحد للكل */
-  all.sort(function (a, b) { return (b.it.avgValue || 0) - (a.it.avgValue || 0); });
+  /* الترتيب بالتغطية: اللي خلص رصيده الأول، وبعده الأقل تغطية، واللي ملهاش تغطية في الآخر */
+  function covKey(x) {
+    if (x.kind === 'out') return -1;
+    var c = x.it.cover;
+    if (c === null || c === undefined) return 99999;
+    return Number(c) || 0;
+  }
+  all.sort(function (a, b) {
+    var ka = covKey(a), kb = covKey(b);
+    if (ka !== kb) return ka - kb;
+    return String(a.it.name || '').localeCompare(String(b.it.name || ''));
+  });
   var lowN = (d.low || []).filter(function (x) { return !isHid(x.code); }).length;
   var outN = (d.out || []).filter(function (x) { return !isHid(x.code); }).length;
 
@@ -2919,8 +2938,8 @@ function screenOrder() {
     h += '</div>';
   }
 
-  h += '<div class="notice" style="margin-top:10px;line-height:1.7">الكمية اللي بتطلبها قرارك: القايمة بتقول كل صنف بيمشي قد إيه في الشهر ورصيده الحالي، مش كمية مقترحة. '
-    + 'والترتيب بقيمة البيع في الشهر، لأن مش كل الأصناف بتتباع بالعلبة — اللي بيتباع بالوحدة مكتوب «وحدة» ومش بيتقارن بالعلبة.</div>';
+  h += '<div class="notice" style="margin-top:10px;line-height:1.7">الكمية اللي بتطلبها قرارك: القايمة بتقول رصيد كل صنف ومعدل بيعه في الشهر والتغطية اللي فاضلة منه، مش كمية مقترحة. '
+    + 'والترتيب بالتغطية — اللي ملهاش تغطية محسوبة (بتتباع بوحدات من غير معامل علبة) بتفضل في القايمة وباين عليها «—».</div>';
   if (!all.length) {
     h += '<div class="empty"><div class="empty-t">مفيش حاجة محتاجة طلب دلوقتي</div></div></div>';
     return h;
