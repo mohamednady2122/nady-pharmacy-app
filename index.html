@@ -95,6 +95,7 @@ img{display:block}
 .led-t{grid-column:1/-1;font-size:13px;font-weight:800;line-height:1.35}
 .led-s{grid-column:1/-1;font-size:11px;color:var(--muted);margin-top:1px;line-height:1.4}
 .led-m,.led-b{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:5px}
+.led-m span,.led-b span{direction:ltr;unicode-bidi:isolate}
 .led-m{text-align:start}
 .led-b{text-align:end}
 .led-open .led-m{color:var(--muted);font-weight:700}
@@ -2669,8 +2670,8 @@ function moveLedHtml(m) {
     return '<div class="led-r">'
       + '<div class="led-t">' + esc(niceDate_(x.date)) + ' · ' + esc(moveTypeAr(x.type)) + '</div>'
       + (x.doc ? '<div class="led-s">مستند ' + esc(x.doc) + '</div>' : '')
-      + '<div class="led-m" style="color:' + f.col + '">' + f.sign + f.txt + '</div>'
-      + '<div class="led-b">' + nf(x.balance, 2) + '</div>'
+      + '<div class="led-m" style="color:' + f.col + '"><span dir="ltr">' + f.sign + f.txt + '</span></div>'
+      + '<div class="led-b"><span dir="ltr">' + nf(x.balance, 2) + '</span></div>'
       + '</div>';
   }).join('');
 
@@ -2680,7 +2681,7 @@ function moveLedHtml(m) {
     + '<div class="led-h"><span>الحركة</span><span>الرصيد</span></div>'
     + '<div class="led-r led-open">'
     + '<div class="led-t">رصيد افتتاحي</div>'
-    + '<div class="led-m">—</div><div class="led-b">0.00</div></div>'
+    + '<div class="led-m">—</div><div class="led-b"><span dir="ltr">0.00</span></div></div>'
     + rows + '</div>';
   return h;
 }
