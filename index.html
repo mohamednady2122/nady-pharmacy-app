@@ -2695,6 +2695,7 @@ function moveLedHtml(m) {
   var balX = Number(d.balanceBox) || 0;
   var stkX = (d.stockBoxes === undefined || d.stockBoxes === null) ? null : Number(d.stockBoxes);
   var difX = (stkX === null) ? null : Math.round((balX - stkX) * 100) / 100;
+  if (difX !== null && Math.abs(difX) < 0.005) difX = 0;
   function reconRow(lbl, val, col) {
     return '<div class="led-r"><div class="led-t">' + lbl + '</div><div class="led-m">—</div>'
       + '<div class="led-b">' + (val === null ? '—'
