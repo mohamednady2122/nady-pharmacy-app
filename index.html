@@ -418,7 +418,55 @@ var TABS = [
   ['imports', 'الاستيراد', I.imports]
 ];
 
-function render() {
+/* ---------- تاريخ التنقل: زرار رجوع الموبايل يرجّع خطوة جوه التطبيق ----------
+ * كل شاشة (وكارت مفتوح، وقايمة محذوفة مفتوحة) بتبقى خطوة في تاريخ المتصفح،
+ * فزرار رجوع الأندرويد والزرار اللي جوه التطبيق بيعملوا نفس الحاجة.
+ */
+var NAV = { sig: null, inPop: false };
+function navSig() {
+  return (APP.screen || 'dash') + '|' + (APP.screen === 'item' ? String(APP.itemCode || '') : '')
+    + '|' + (APP.showHidden ? '1' : '0');
+}
+function navSync() {
+  if (NAV.inPop) { NAV.sig = navSig(); return; }
+  var s = navSig();
+  if (s === NAV.sig) return;
+  var st = { app: 1, sig: s, screen: APP.screen || 'dash',
+             itemCode: String(APP.itemCode || ''), showHidden: !!APP.showHidden };
+  try {
+    if (NAV.sig === null) history.replaceState(st, '', location.href);  /* أول تحميل: مفيش خطوة زيادة */
+    else history.pushState(st, '', location.href);
+  } catch (e) {}
+  NAV.sig = s;
+}
+function navBack(fallback) {
+  try {
+    if (window.history.state && window.history.state.app && history.length > 1) { history.back(); return; }
+  } catch (e) {}
+  fallback();
+}
+function navPop(e) {
+  var st = e && e.state;
+  if (!st || !st.app) { NAV.sig = null; return; }   /* مفيش حالة تطبيق: سيب النظام يخرج زي ما هو */
+  NAV.inPop = true;
+  try {
+    APP.showHidden = !!st.showHidden;
+    if (st.screen === 'item' && st.itemCode) {
+      APP.screen = 'item';
+      APP.itemCode = st.itemCode;
+      if (!APP.itemData || APP.itemData.code !== st.itemCode) { openItem(st.itemCode); }
+      else { render(); }
+    } else {
+      if (APP.screen === 'item') { APP.itemData = null; APP.itemErr = ''; }
+      APP.screen = st.screen || 'dash';
+      render();
+    }
+  } finally { NAV.inPop = false; NAV.sig = navSig(); }
+}
+try { window.addEventListener('popstate', navPop); } catch (e) {}
+
+function render() { renderCore(); navSync(); }
+function renderCore() {
   var root = document.getElementById('root');
   var html = '';
   if (APP.demo) html += '<div class="demo-banner">عرض تجريبي — الأرقام توضيحية فقط وليست أرقام الصيدلية</div>';
@@ -667,7 +715,6 @@ function screenDash() {
   }
 
   h += openMonthNotice(d);
-  h += '<button class="mchip" style="width:100%;padding:11px 8px;margin-top:10px" onclick="openDebts()">العملاء والمديونيات</button>';
   h += '<div class="grid2" style="margin-top:10px">'
     + '<button class="mchip" style="width:100%;padding:11px 8px" onclick="openDebts()">العملاء والمديونيات</button>'
     + '<button class="mchip" style="width:100%;padding:11px 8px" onclick="openDays()">مبيعات يوم بيوم</button>'
@@ -2264,12 +2311,14 @@ function openItem(code) {
 }
 
 function itemBack() {
-  var back = APP.itemBack || 'items';
-  APP.screen = back;
-  APP.itemData = null;
-  APP.itemErr = '';
-  render();
-  if (back === 'rates') setTimeout(rateSearch, 40);
+  navBack(function () {
+    var back = APP.itemBack || 'items';
+    APP.screen = back;
+    APP.itemData = null;
+    APP.itemErr = '';
+    render();
+    if (back === 'rates') setTimeout(rateSearch, 40);
+  });
 }
 
 function itemKpi(label, value, unit, sub, tone) {
@@ -2427,7 +2476,7 @@ function openFind() {
   render();
   setTimeout(function () { var el = document.getElementById('findq'); if (el) { try { el.focus(); } catch (e) {} } }, 30);
 }
-function findBack() { APP.screen = APP.findBack || 'dash'; render(); }
+function findBack() { navBack(function () { APP.screen = APP.findBack || 'dash'; render(); }); }
 
 var findTimer = null;
 function findTyped(v) {
@@ -2538,7 +2587,7 @@ function openDays(m) {
   if (m) APP.days.month = m;
   loadDays();
 }
-function daysBack() { APP.screen = APP.daysBack || 'dash'; render(); }
+function daysBack() { navBack(function () { APP.screen = APP.daysBack || 'dash'; render(); }); }
 
 function loadDays() {
   var st = APP.days = APP.days || {};
@@ -2643,7 +2692,7 @@ function openExpiry() {
   if (!APP.expiry || !APP.expiry.data) { APP.expiry = { busy: true, err: '', data: null }; loadExpiry(); }
   render();
 }
-function expiryBack() { APP.screen = APP.expiryBack || 'dash'; render(); }
+function expiryBack() { navBack(function () { APP.screen = APP.expiryBack || 'dash'; render(); }); }
 
 function loadExpiry() {
   APP.expiry = APP.expiry || { busy: true, err: '', data: null };
@@ -2726,7 +2775,7 @@ function openDebts() {
   if (!APP.debts) { APP.debts = { busy: true, err: '', data: null }; loadDebts(); }
   render();
 }
-function debtsBack() { APP.screen = APP.debtsBack || 'dash'; render(); }
+function debtsBack() { navBack(function () { APP.screen = APP.debtsBack || 'dash'; render(); }); }
 
 /* قراءة JSON عادية (مش JSONP) — الصفحات اللي السيرفر بيرجّعها JSON خام */
 function getJson(page, cb) {
@@ -2923,7 +2972,7 @@ function orderShow(code) {
 }
 
 function toggleHiddenList() { APP.showHidden = !APP.showHidden; render(); }
-function orderBack() { APP.screen = APP.orderBack || 'dash'; render(); }
+function orderBack() { navBack(function () { APP.screen = APP.orderBack || 'dash'; render(); }); }
 
 function unitWord(basis) { return basis === 'unit' ? 'وحدة' : 'علبة'; }
 
@@ -3036,7 +3085,7 @@ function openAlerts(kind) {
     render();
   });
 }
-function alertsBack() { APP.screen = APP.alertBack || 'dash'; render(); }
+function alertsBack() { navBack(function () { APP.screen = APP.alertBack || 'dash'; render(); }); }
 
 /* صف التنبيه: الرصيد ومعدل البيع والتغطية — التلاتة ظاهرين جنب بعض بأسمائهم ووحداتهم */
 function alertFig(label, value, unit) {
@@ -3117,11 +3166,11 @@ function openUnits(f) {
   render();
   unitsLoad(true);
 }
-function unitsBack() { APP.screen = 'reports'; render(); }
+function unitsBack() { navBack(function () { APP.screen = 'reports'; render(); }); }
 
 /* ---------- المقارنة والاتجاه ---------- */
 function openTrend() { APP.screen = 'trend'; render(); }
-function trendBack() { APP.screen = 'reports'; render(); }
+function trendBack() { navBack(function () { APP.screen = 'reports'; render(); }); }
 
 function trendGross(m) {
   if (m.grossProfit !== null && m.grossProfit !== undefined) return m.grossProfit;
