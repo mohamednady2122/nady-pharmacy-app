@@ -2828,10 +2828,13 @@ function orderHide(code) {
   var box = row ? row.parentNode : null;
   var next = row ? row.nextSibling : null;
   var kindRemoved = row ? String(row.getAttribute('data-okind') || '') : '';
-  var sy0 = window.scrollY, rh0 = 0, rtop0 = 0;
-  if (row) { var rr = row.getBoundingClientRect(); rh0 = rr.height; rtop0 = rr.top; }
+  var ref = box ? box.querySelector('[data-ocode]') : null;
+  var refTop0 = ref ? ref.getBoundingClientRect().top : 0;
   if (row && box) box.removeChild(row);
-  if (row && rtop0 < 0) window.scrollTo(0, Math.max(0, sy0 - rh0));
+  if (ref) {
+    var refTop1 = ref.getBoundingClientRect().top;
+    if (Math.abs(refTop1 - refTop0) > 0.5) window.scrollTo(0, Math.max(0, window.scrollY + (refTop1 - refTop0)));
+  }
   APP.hiddenCodes[codeS] = 1;
   d.hidden = (d.hidden || []).concat([{ code: codeS, name: nm, at: '' }]);
   var paintCounts = function () {
@@ -2868,10 +2871,13 @@ function orderShow(code) {
   var row = document.querySelector('[data-ohide="' + codeS.replace(/"/g, '') + '"]');
   var box = row ? row.parentNode : null;
   var next = row ? row.nextSibling : null;
-  var sy1 = window.scrollY, rh1 = 0, rtop1 = 0;
-  if (row) { var rr1 = row.getBoundingClientRect(); rh1 = rr1.height; rtop1 = rr1.top; }
+  var ref2 = box ? box.querySelector('[data-ohide]') : null;
+  var ref2Top0 = ref2 ? ref2.getBoundingClientRect().top : 0;
   if (row && box) box.removeChild(row);
-  if (row && rtop1 < 0) window.scrollTo(0, Math.max(0, sy1 - rh1));
+  if (ref2) {
+    var ref2Top1 = ref2.getBoundingClientRect().top;
+    if (Math.abs(ref2Top1 - ref2Top0) > 0.5) window.scrollTo(0, Math.max(0, window.scrollY + (ref2Top1 - ref2Top0)));
+  }
   delete APP.hiddenCodes[codeS];
   d.hidden = (d.hidden || []).filter(function (x) { return String(x.code) !== codeS; });
   var restore = function () {
