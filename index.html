@@ -539,6 +539,7 @@ function screenBody() {
   if (APP.screen === 'item') return screenItem();
   if (APP.screen === 'alerts') return screenAlerts();
   if (APP.screen === 'order') return screenOrder();
+  if (APP.screen === 'move') return screenMove();
   if (APP.screen === 'find') return screenFind();
   if (APP.screen === 'debts') return screenDebts();
   if (APP.screen === 'days') return screenDays();
@@ -711,7 +712,8 @@ function screenDash() {
       + '<div class="grid2" style="margin-top:10px">'
       + '<button class="mchip" style="width:100%;padding:11px 8px" onclick="openFind()">عندي كام؟</button>'
       + '<button class="mchip" style="width:100%;padding:11px 8px" onclick="openOrder()">قايمة الطلب</button>'
-      + '</div>';
+      + '</div>'
+      + '<button class="mchip" style="width:100%;padding:11px 8px;margin-top:8px" onclick="openMove()">حركة الصنف</button>';
   }
 
   h += openMonthNotice(d);
@@ -2533,6 +2535,154 @@ function findRow(it) {
     + alertFig('معدل البيع', it.avgBoxes === null || it.avgBoxes === undefined ? '—' : nf(it.avgBoxes, 2), uw + '/شهر')
     + alertFig('التغطية', covVal, covUnit)
     + '</div></div></div>';
+}
+
+/* ---------- حركة الصنف: كشف زمني لكل صنف من المشتريات والمبيعات ---------- */
+function openMove() {
+  if (APP.screen !== 'move') APP.moveBack = APP.screen || 'dash';
+  APP.screen = 'move';
+  APP.move = APP.move || { q: '', res: null, busy: false, err: '', code: '', led: null, ledBusy: false, ledErr: '' };
+  render();
+  setTimeout(function () { var el = document.getElementById('moveq'); if (el) { try { el.focus(); } catch (e) {} } }, 30);
+}
+function moveBack() { navBack(function () { APP.screen = APP.moveBack || 'dash'; render(); }); }
+
+var moveTimer = null, moveSeq = 0;
+function moveTyped(v) {
+  APP.move = APP.move || {};
+  APP.move.q = v;
+  APP.move.code = ''; APP.move.led = null;
+  clearTimeout(moveTimer);
+  moveTimer = setTimeout(moveSearch, 320);
+}
+
+function moveSearch() {
+  var m = APP.move || {};
+  var q = String(m.q || '').trim();
+  var seq = ++moveSeq;
+  var res = document.getElementById('moveRes');
+  if (!res) return;
+  if (!q) { m.res = null; m.busy = false; res.innerHTML = moveResHtml(m); return; }
+  m.busy = true;
+  res.innerHTML = '<div class="card-s" style="margin-top:10px">بيدوّر…</div>';
+  jsonpGet(API_BASE + '?page=itemSearch&q=' + encodeURIComponent(q) + '&by=name', function (d) {
+    if (seq !== moveSeq) return;
+    if (APP.screen !== 'move') return;
+    var box = document.getElementById('moveRes');
+    if (!box) return;
+    m.busy = false;
+    if (!d || !d.ok) { m.err = (d && d.error) || 'مقدرتش أدور دلوقتي'; m.res = null; }
+    else { m.err = ''; m.res = d; }
+    box.innerHTML = moveResHtml(m);
+  });
+}
+
+function moveResHtml(m) {
+  if (m.err) return '<div class="card-s" style="color:var(--bad);margin-top:10px">' + esc(m.err) + '</div>';
+  if (m.busy) return '';
+  if (!String(m.q || '').trim()) {
+    return '<div class="empty"><div class="empty-ico">' + I.search + '</div>'
+      + '<div class="empty-t">اكتب اسم الصنف أو كوده</div>'
+      + '<div class="empty-s">هيظهر لك كل اللي حصل للصنف بالتاريخ: مشتريات، مبيعات، وجرد لما ييجي.</div></div>';
+  }
+  if (!m.res) return '';
+  var its = m.res.items || [];
+  if (!its.length) {
+    return '<div class="empty"><div class="empty-t">مفيش صنف بالاسم أو الكود ده</div>'
+      + '<div class="empty-s">جرّب كلمة أقصر أو اكتب الكود.</div></div>';
+  }
+  return '<div class="card-s" style="margin-top:10px">' + nf(m.res.total) + ' نتيجة'
+    + (m.res.total > its.length ? ' — بيظهر أول ' + nf(its.length) : '') + '</div>'
+    + '<div style="margin-top:6px">' + its.map(function (it) {
+        return '<div class="row" style="cursor:pointer" onclick="movePick(\'' + esc(it.code) + '\')">'
+          + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
+          + '<div class="row-s">كود ' + esc(it.code) + '</div></div>'
+          + '<div class="row-v"><b>' + I.search + '</b></div></div>';
+      }).join('') + '</div>';
+}
+
+function movePick(code) {
+  var m = APP.move = APP.move || {};
+  m.code = String(code || '');
+  m.led = null; m.ledBusy = true; m.ledErr = '';
+  paintMoveLedger();
+  jsonpGet(API_BASE + '?page=movements&code=' + encodeURIComponent(m.code), function (d) {
+    if (APP.screen !== 'move' || APP.move.code !== code) return;
+    m.ledBusy = false;
+    if (!d || !d.ok) { m.ledErr = (d && d.error) || 'مقدرتش أقرا حركة الصنف'; m.led = null; }
+    else { m.led = d; m.ledErr = ''; }
+    paintMoveLedger();
+  });
+}
+
+function paintMoveLedger() {
+  var box = document.getElementById('moveLed');
+  if (!box) return;
+  box.innerHTML = moveLedHtml(APP.move || {});
+}
+
+function moveTypeAr(t) {
+  if (t === 'purchase') return 'مشتريات';
+  if (t === 'sale') return 'بيع';
+  if (t === 'count') return 'جرد';
+  return t || '';
+}
+
+function moveLedHtml(m) {
+  if (m.ledBusy) return '<div class="card-s" style="margin-top:12px">بيقرا حركة الصنف…</div>';
+  if (m.ledErr) return '<div class="card-s" style="color:var(--bad);margin-top:12px">' + esc(m.ledErr) + '</div>';
+  var d = m.led;
+  if (!d) return '';
+  var uw = d.factor ? 'علبة' : 'وحدة';
+  var h = '<div class="card" style="margin-top:12px">'
+    + '<div class="card-h"><div class="card-t" style="font-size:14px">' + esc(d.code) + '</div>'
+    + '<button class="mchip" onclick="moveClearLedger()">رجوع للبحث</button></div>'
+    + '<div class="card-s" style="line-height:1.8">'
+    + (d.firstDate ? ('من ' + esc(niceDate_(d.firstDate)) + ' لـ ' + esc(niceDate_(d.lastDate))) : '')
+    + ' · ' + nf((d.movements || []).length) + ' حركة'
+    + ' · الرصيد دلوقتي <b>' + nf(d.balanceBox, 2) + ' ' + uw + '</b></div>'
+    + (d.note ? '<div class="card-s" style="margin-top:6px;color:#8A5A00">' + esc(d.note) + '</div>' : '')
+    + '</div>';
+
+  if (!d.movements || !d.movements.length) return h;
+
+  h += '<div class="card" style="margin-top:10px"><div class="card-h"><div class="card-t">الحركة</div>'
+    + '<div class="card-s">بالترتيب · الرصيد بعد كل حركة</div></div>'
+    + d.movements.map(function (x) {
+        var q = Number(x.qty) || 0;
+        var qtyTxt = (x.factor ? nf(Math.abs(x.qtyBox), 2) : nf(Math.abs(q), 2));
+        var unitTxt = x.factor ? 'علبة' : (unitAr_(x.unit) || 'وحدة');
+        var sign = q < 0 ? '−' : '+';
+        var col = q < 0 ? 'var(--bad)' : 'var(--ok)';
+        return '<div class="row" style="align-items:flex-start">'
+          + '<div class="row-main"><div class="row-t">' + esc(niceDate_(x.date)) + ' · ' + esc(moveTypeAr(x.type)) + '</div>'
+          + '<div class="row-s">' + (x.doc ? ('مستند ' + esc(x.doc) + ' · ') : '')
+          + 'الرصيد بعدها ' + nf(x.balance, 2) + ' ' + uw + '</div></div>'
+          + '<div class="row-v"><b style="color:' + col + '">' + sign + qtyTxt + '</b><span>' + esc(unitTxt) + '</span></div></div>';
+      }).join('') + '</div>';
+  return h;
+}
+
+function moveClearLedger() {
+  var m = APP.move || {};
+  m.code = ''; m.led = null; m.ledErr = '';
+  paintMoveLedger();
+}
+
+function screenMove() {
+  var m = APP.move || { q: '' };
+  var h = '<div class="card" style="margin-top:0">'
+    + '<div class="card-h" style="align-items:flex-start">'
+    + '<div style="min-width:0;flex:1"><div class="card-t" style="font-size:16px">حركة الصنف</div>'
+    + '<div class="card-s" style="margin-top:3px">كل اللي حصل للصنف بالتاريخ — مشتريات ومبيعات وجرد</div></div>'
+    + '<button class="mchip" onclick="moveBack()">رجوع</button></div>'
+    + '<div class="search" style="margin:10px 0 0">' + I.search
+    + '<input id="moveq" value="' + esc(m.q || '') + '" placeholder="كود أو اسم الصنف" oninput="moveTyped(this.value)" '
+    + 'style="border:0;outline:0;flex:1;font-size:14px;background:transparent"></div>'
+    + '<div id="moveRes">' + moveResHtml(m) + '</div>'
+    + '<div id="moveLed">' + moveLedHtml(m) + '</div>'
+    + '</div>';
+  return h;
 }
 
 function screenFind() {
