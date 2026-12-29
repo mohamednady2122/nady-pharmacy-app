@@ -3089,12 +3089,16 @@ function screenOrder() {
     + (d.at ? ' · محسوبة ' + esc(d.at) : '') + '</div>';
   if (d.msg) h += '<div class="card-s" style="margin-top:6px;color:var(--navy)">' + esc(d.msg) + '</div>';
 
-  h += '<div class="months" style="margin-top:10px">'
-    + '<button class="mchip' + (filt === 'high' ? ' on' : '') + '" id="ordChipHigh" onclick="orderFilter(\'high\')">'
+  /* الشرائح التلاتة لازم يظهروا كلهم على عرض التليفون: بنقسموا بالتساوي وبخط أصغر */
+  h += '<div style="display:flex;gap:5px;margin-top:10px">'
+    + '<button class="mchip' + (filt === 'high' ? ' on' : '') + '" id="ordChipHigh" onclick="orderFilter(\'high\')" '
+    +   'style="flex:1 1 0;min-width:0;padding:7px 3px;font-size:10.5px;white-space:nowrap">'
     +   'معدل ١ أو أكثر (' + nf(highRows.length) + ')</button>'
-    + '<button class="mchip' + (filt === 'low' ? ' on' : '') + '" id="ordChipLow" onclick="orderFilter(\'low\')">'
+    + '<button class="mchip' + (filt === 'low' ? ' on' : '') + '" id="ordChipLow" onclick="orderFilter(\'low\')" '
+    +   'style="flex:1 1 0;min-width:0;padding:7px 3px;font-size:10.5px;white-space:nowrap">'
     +   'معدل أقل من ١ (' + nf(lowRows.length) + ')</button>'
-    + '<button class="mchip' + (filt === 'hidden' ? ' on' : '') + '" id="ordChipHidden" onclick="orderFilter(\'hidden\')">'
+    + '<button class="mchip' + (filt === 'hidden' ? ' on' : '') + '" id="ordChipHidden" onclick="orderFilter(\'hidden\')" '
+    +   'style="flex:1 1 0;min-width:0;padding:7px 3px;font-size:10.5px;white-space:nowrap">'
     +   'المحذوف (' + nf(hid.length) + ')</button>'
     + '</div>';
 
