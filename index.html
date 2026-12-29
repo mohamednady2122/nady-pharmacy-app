@@ -2924,6 +2924,7 @@ function orderHide(code) {
   if (kindRemoved === 'out') APP.orderN.out = Math.max(0, APP.orderN.out - 1);
   else APP.orderN.low = Math.max(0, APP.orderN.low - 1);
   paintCounts();
+  orderPaintChips();
   var restore = function () {
     if (row && box) box.insertBefore(row, next || null);
     delete APP.hiddenCodes[codeS];
@@ -2966,12 +2967,31 @@ function orderShow(code) {
                     body: JSON.stringify({ action: 'orderShow', code: codeS }) })
     .then(function (r) { return r.json(); })
     .then(function (r) {
-      if (!r || !r.ok) { restore(); d.msg = 'مقدرتش أرجّعه: ' + ((r && r.error) || ''); render(); }
+      if (!r || !r.ok) { restore(); d.msg = 'مقدرتش أرجّعه: ' + ((r && r.error) || ''); render(); return; }
+      if (typeof orderPaintChips === 'function') orderPaintChips();
     })
     .catch(function (e) { restore(); d.msg = 'مقدرتش أرجّعه — اتأكد من النت'; render(); });
 }
 
-function toggleHiddenList() { APP.showHidden = !APP.showHidden; render(); }
+function orderFilter(k) {
+  APP.orderFilter = (k === 'high' || k === 'hidden') ? k : 'low';
+  render();
+}
+
+function orderPaintChips() {
+  var d = APP.orderData || {};
+  function isHid(c) { return !!APP.hiddenCodes[String(c)]; }
+  var hi = 0, lo = 0;
+  (d.low || []).concat(d.out || []).forEach(function (x) {
+    if (isHid(x.code)) return;
+    var v = (x.avgBoxes === null || x.avgBoxes === undefined) ? 0 : Number(x.avgBoxes);
+    if (v >= 1) hi++; else lo++;
+  });
+  var e;
+  if ((e = document.getElementById('ordChipHigh'))) e.textContent = 'معدل ١ أو أكثر (' + nf(hi) + ')';
+  if ((e = document.getElementById('ordChipLow'))) e.textContent = 'معدل أقل من ١ (' + nf(lo) + ')';
+  if ((e = document.getElementById('ordChipHidden'))) e.textContent = 'المحذوف (' + nf((d.hidden || []).length) + ')';
+}
 function orderBack() { navBack(function () { APP.screen = APP.orderBack || 'dash'; render(); }); }
 
 function unitWord(basis) { return basis === 'unit' ? 'وحدة' : 'علبة'; }
@@ -3035,14 +3055,32 @@ function screenOrder() {
   var outN = (d.out || []).filter(function (x) { return !isHid(x.code); }).length;
   APP.orderN = { low: lowN, out: outN };
 
+  /* المعدل هو نفس «معدل الشهر» اللي على الصف — والصنف اللي معدله ١ بالظبط داخل في «١ أو أكثر» */
+  function ordRate(x) {
+    var v = x.it ? x.it.avgBoxes : x.avgBoxes;
+    return (v === null || v === undefined) ? 0 : Number(v);
+  }
+  var highRows = all.filter(function (x) { return ordRate(x) >= 1; });
+  var lowRows = all.filter(function (x) { return ordRate(x) < 1; });
+  var filt = APP.orderFilter || 'low';
+  if (filt !== 'high' && filt !== 'low' && filt !== 'hidden') filt = 'low';
+  APP.orderFilter = filt;
+
   h += '<div class="card-s" id="orderCounts" style="margin-top:6px">' + nf(lowN) + ' قرب يخلص · ' + nf(outN) + ' خلص'
-    + (hid.length ? ' · ' + nf(hid.length) + ' محذوفة' : '')
     + (d.period && d.period.months ? ' · المعدلات على ' + nf(d.period.months) + ' شهر من الملف' : '')
     + (d.at ? ' · محسوبة ' + esc(d.at) : '') + '</div>';
   if (d.msg) h += '<div class="card-s" style="margin-top:6px;color:var(--navy)">' + esc(d.msg) + '</div>';
-  h += '<button class="mchip" style="width:100%;margin-top:12px" onclick="toggleHiddenList()">'
-    + 'قايمة المحذوفة (' + nf(hid.length) + ') ' + (APP.showHidden ? '▲' : '▼') + '</button>';
-  if (APP.showHidden) {
+
+  h += '<div class="months" style="margin-top:10px">'
+    + '<button class="mchip' + (filt === 'high' ? ' on' : '') + '" id="ordChipHigh" onclick="orderFilter(\'high\')">'
+    +   'معدل ١ أو أكثر (' + nf(highRows.length) + ')</button>'
+    + '<button class="mchip' + (filt === 'low' ? ' on' : '') + '" id="ordChipLow" onclick="orderFilter(\'low\')">'
+    +   'معدل أقل من ١ (' + nf(lowRows.length) + ')</button>'
+    + '<button class="mchip' + (filt === 'hidden' ? ' on' : '') + '" id="ordChipHidden" onclick="orderFilter(\'hidden\')">'
+    +   'المحذوف (' + nf(hid.length) + ')</button>'
+    + '</div>';
+
+  if (filt === 'hidden') {
     h += '<div class="card" style="margin-top:10px"><div class="card-h"><div class="card-t">المحذوفة من قايمة الطلب</div>'
       + '<div class="card-s">' + nf(hid.length) + ' صنف</div></div>';
     if (!hid.length) {
@@ -3058,15 +3096,18 @@ function screenOrder() {
           }).join('');
     }
     h += '</div>';
+    return h + '</div>';
   }
+
+  var shown = (filt === 'high') ? highRows : lowRows;
 
   h += '<div class="notice" style="margin-top:10px;line-height:1.7">الكمية اللي بتطلبها قرارك: القايمة بتقول رصيد كل صنف ومعدل بيعه في الشهر والتغطية اللي فاضلة منه، مش كمية مقترحة. '
     + 'والترتيب بالتغطية — اللي ملهاش تغطية محسوبة (بتتباع بوحدات من غير معامل علبة) بتفضل في القايمة وباين عليها «—».</div>';
-  if (!all.length) {
-    h += '<div class="empty"><div class="empty-t">مفيش حاجة محتاجة طلب دلوقتي</div></div></div>';
+  if (!shown.length) {
+    h += '<div class="empty"><div class="empty-t">مفيش صنف في المجموعة دي</div></div></div>';
     return h;
   }
-  h += '<div style="margin-top:8px">' + all.map(function (x) { return orderRow(x.it, x.kind); }).join('') + '</div>';
+  h += '<div style="margin-top:8px">' + shown.map(function (x) { return orderRow(x.it, x.kind); }).join('') + '</div>';
   return h + '</div>';
 }
 
