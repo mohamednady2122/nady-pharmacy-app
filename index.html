@@ -3161,7 +3161,7 @@ function alertRow(it, isOut) {
   var stockUnit = hasStock ? 'علبة' : 'مش في المخزون';
   var covVal = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
   var covUnit = (it.cover === null || it.cover === undefined)
-    ? (it.basis === 'unit' ? 'من غير معامل علبة' : 'مش محسوبة') : 'شهر';
+    ? (it.basis === 'unit' ? 'بلا معامل' : 'مش محسوبة') : 'شهر';
   return '<div class="row" style="cursor:pointer;align-items:flex-start" onclick="openItem(\'' + esc(it.code) + '\')">'
     + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
     + '<div class="row-s">كود ' + esc(it.code) + (it.last ? ' · آخر بيع ' + esc(it.last) : '')
