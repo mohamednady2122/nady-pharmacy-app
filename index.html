@@ -2437,18 +2437,33 @@ function findTyped(v) {
   findTimer = setTimeout(findSearch, 320);
 }
 
+var findSeq = 0;
+function findPaint(f) {
+  var st = document.getElementById('findStat'), rs = document.getElementById('findRes');
+  if (!st || !rs) return false;
+  st.innerHTML = findStatHtml(f);
+  rs.innerHTML = findResultsHtml(f);
+  return true;
+}
+
 function findSearch() {
   var f = APP.find || {};
   var q = String(f.q || '').trim();
-  if (!q) { f.res = null; f.busy = false; render(); return; }
+  var seq = ++findSeq;
+  if (!q) {
+    f.res = null; f.busy = false; f.err = '';
+    if (!findPaint(f)) render();
+    return;
+  }
   f.busy = true; f.err = '';
-  render();
+  if (!findPaint(f)) render();
   jsonpGet(API_BASE + '?page=itemSearch&q=' + encodeURIComponent(q) + '&by=name', function (d) {
+    if (seq !== findSeq) return;                 /* رد قديم لكلمة قديمة — بيتجاهل */
     if (APP.screen !== 'find') return;
     f.busy = false;
-    if (!d || !d.ok) { f.err = (d && d.error) || 'مقدرتش أدور دلوقتي'; f.res = null; render(); return; }
-    f.res = d;
-    render();
+    if (!d || !d.ok) { f.err = (d && d.error) || 'مقدرتش أدور دلوقتي'; f.res = null; }
+    else { f.err = ''; f.res = d; }
+    if (!findPaint(f)) render();
   });
 }
 
@@ -2482,24 +2497,37 @@ function screenFind() {
     + '<input id="findq" value="' + esc(f.q || '') + '" placeholder="كود أو اسم الصنف" oninput="findTyped(this.value)" '
     + 'style="border:0;outline:0;flex:1;font-size:14px;background:transparent"></div>';
 
-  if (f.err) { h += '<div class="card-s" style="color:var(--bad);margin-top:10px">' + esc(f.err) + '</div>'; }
-  else if (f.busy) { h += '<div class="card-s" style="margin-top:10px">بيدوّر…</div>'; }
-  else if (!String(f.q || '').trim()) {
-    h += '<div class="empty"><div class="empty-ico">' + I.search + '</div>'
+  /* صندوق البحث فوق مبيتبنيش تاني — بيتغيّر اللي تحته بس، فالتركيز والكي بورد بيفضلوا مكانهم */
+  h += '<div id="findStat">' + findStatHtml(f) + '</div>';
+  h += '<div id="findRes">' + findResultsHtml(f) + '</div>';
+  return h + '</div>';
+}
+
+function findStatHtml(f) {
+  if (f.err) return '<div class="card-s" style="color:var(--bad);margin-top:10px">' + esc(f.err) + '</div>';
+  if (f.busy) return '<div class="card-s" style="margin-top:10px">بيدوّر…</div>';
+  if (!String(f.q || '').trim()) return '';
+  if (!f.res) return '';
+  var its = f.res.items || [];
+  if (!its.length) return '';
+  return '<div class="card-s" style="margin-top:10px">' + nf(f.res.total) + ' نتيجة'
+    + (f.res.total > its.length ? ' — بيظهر أول ' + nf(its.length) : '') + '</div>';
+}
+
+function findResultsHtml(f) {
+  if (f.err || f.busy) return '';
+  if (!String(f.q || '').trim()) {
+    return '<div class="empty"><div class="empty-ico">' + I.search + '</div>'
       + '<div class="empty-t">اكتب اسم أو كود</div>'
       + '<div class="empty-s">مثال: «بنادول» أو «12345». الرقم اللي بيظهر هو الرصيد في تصدير المخزون.</div></div>';
-  } else if (f.res) {
-    var its = f.res.items || [];
-    if (!its.length) {
-      h += '<div class="empty"><div class="empty-t">مفيش صنف بالاسم أو الكود ده</div>'
-        + '<div class="empty-s">جرّب كلمة أقصر، أو ابحث بالكود، أو اكتب الاسم بالإنجليزي.</div></div>';
-    } else {
-      h += '<div class="card-s" style="margin-top:10px">' + nf(f.res.total) + ' نتيجة'
-        + (f.res.total > its.length ? ' — بيظهر أول ' + nf(its.length) : '') + '</div>'
-        + '<div style="margin-top:6px">' + its.map(findRow).join('') + '</div>';
-    }
   }
-  return h + '</div>';
+  if (!f.res) return '';
+  var its = f.res.items || [];
+  if (!its.length) {
+    return '<div class="empty"><div class="empty-t">مفيش صنف بالاسم أو الكود ده</div>'
+      + '<div class="empty-s">جرّب كلمة أقصر، أو ابحث بالكود، أو اكتب الاسم بالإنجليزي.</div></div>';
+  }
+  return '<div style="margin-top:6px">' + its.map(findRow).join('') + '</div>';
 }
 
 /* ---------- مبيعات يوم بيوم: من سطور تصدير e-Stock، ومقارنة برقم التقارير ---------- */
@@ -2908,14 +2936,20 @@ function orderRow(it, kind) {
   var covVal = (it.cover === null || it.cover === undefined) ? '—' : nf(it.cover, 1);
   var covUnit = (it.cover === null || it.cover === undefined)
     ? (it.basis === 'unit' ? 'من غير معامل علبة' : 'مش محسوبة') : 'شهر';
+  /* إجمالي المباع على مدار التاريخ — بنفس وحدة الصنف زي باقي الأرقام */
+  var isUnitBasis = (it.basis === 'unit');
+  var soldRaw = isUnitBasis ? it.soldUnits : it.soldBoxes;
+  var soldVal = (soldRaw === null || soldRaw === undefined) ? '—' : nf(soldRaw, 2);
+  var soldUnit = isUnitBasis ? 'وحدة' : 'علبة';
   return '<div class="row" data-ocode="' + esc(it.code) + '" data-okind="' + kind + '" style="cursor:pointer;align-items:flex-start" onclick="openItem(\'' + esc(it.code) + '\')">'
     + '<div class="row-main"><div class="row-t">' + esc(it.name || it.code) + '</div>'
     + '<div class="row-s">كود ' + esc(it.code) + (isOut ? ' · خلص رصيده' : '')
     + (it.last ? ' · آخر بيع ' + esc(it.last) : '') + '</div>'
-    + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">'
     + alertFig('الرصيد', stockVal, stockUnit)
     + alertFig('معدل الشهر', nf(it.avgBoxes, 2), uw + '/شهر')
     + alertFig('التغطية', covVal, covUnit)
+    + alertFig('إجمالي المباع', soldVal, soldUnit)
     + '</div></div>'
     + '<button class="mchip" style="padding:7px 11px;font-size:11.5px;color:var(--bad);border-color:#F3C7C2" '
     + 'onclick="event.stopPropagation();orderHide(\'' + esc(it.code) + '\')">حذف</button></div>';
