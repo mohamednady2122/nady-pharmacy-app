@@ -3329,8 +3329,14 @@ function screenOrder() {
     return '<button class="mchip' + (typ === k ? ' on' : '') + '" onclick="orderType(\'' + k + '\')" '
       + 'style="flex:1 1 0;min-width:0;padding:7px 3px;font-size:11px;white-space:nowrap">' + label + '</button>';
   }
+  /* العدادات من صفوف الشريحة المختارة نفسها — العدد على الزرار لازم يساوي عدد الصفوف اللي بتظهر */
+  var chipRows = (filt === 'hidden') ? (hid || []) : ((filt === 'high') ? highRows : lowRows);
+  var cntAll = chipRows.length;
+  var cntMed = chipRows.filter(function (x) { return typClsOf(x) === 'med'; }).length;
+  var cntNon = chipRows.filter(function (x) { return typClsOf(x) === 'nonmed'; }).length;
   h += '<div style="display:flex;gap:5px;margin-top:6px">'
-    + typBtn('all', 'الكل') + typBtn('med', 'دواء') + typBtn('nonmed', 'غير دواء') + '</div>';
+    + typBtn('all', 'الكل (' + nf(cntAll) + ')') + typBtn('med', 'دواء (' + nf(cntMed) + ')')
+    + typBtn('nonmed', 'غير دواء (' + nf(cntNon) + ')') + '</div>';
   function typClsOf(x) {
     if (!x) return '';
     if (x.cls !== undefined && x.cls !== null) return String(x.cls);
@@ -3342,9 +3348,13 @@ function screenOrder() {
     return typClsOf(x) === typ;
   }
   function typNote(list) {
-    if (typ === 'all') return '';
-    var un = (list || []).filter(function (x) { return !typClsOf(x); }).length;
-    return un ? ('<div class="card-s" style="margin-top:6px">' + nf(un) + ' صنف مش في تصديري الأدوية ولا غير الأدوية — بيظهر تحت «الكل» بس.</div>') : '';
+    var arr = list || [];
+    var un = arr.filter(function (x) { return !typClsOf(x); }).length;
+    var byName = arr.filter(function (x) { var it = (x && x.it) ? x.it : x; return it && it.clsSrc === 'name'; }).length;
+    var out2 = '';
+    if (typ !== 'all' && un) out2 += '<div class="card-s" style="margin-top:6px">' + nf(un) + ' صنف مش في تصديري الأدوية ولا غير الأدوية — بيظهر تحت «الكل» بس.</div>';
+    if (byName) out2 += '<div class="card-s" style="margin-top:6px">' + nf(byName) + ' صنف اتحدد نوعه من اسمه — تصديريه مش مغطيهم.</div>';
+    return out2;
   }
 
   if (filt === 'hidden') {
