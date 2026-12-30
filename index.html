@@ -3210,6 +3210,11 @@ function orderFilter(k) {
   render();
 }
 
+function orderType(k) {
+  APP.orderType = (k === 'med' || k === 'nonmed') ? k : 'all';
+  render();
+}
+
 function orderPaintChips() {
   var d = APP.orderData || {};
   function isHid(c) { return !!APP.hiddenCodes[String(c)]; }
@@ -3316,15 +3321,39 @@ function screenOrder() {
     +   'المحذوف (' + nf(hid.length) + ')</button>'
     + '</div>';
 
+  /* تصفية النوع: التصنيف من تصديريه هو — دواء / غير دواء، واللي مش فيهم بيظهر تحت «الكل» بس */
+  var typ = APP.orderType || 'all';
+  if (typ !== 'med' && typ !== 'nonmed') typ = 'all';
+  APP.orderType = typ;
+  function typBtn(k, label) {
+    return '<button class="mchip' + (typ === k ? ' on' : '') + '" onclick="orderType(\'' + k + '\')" '
+      + 'style="flex:1 1 0;min-width:0;padding:7px 3px;font-size:11px;white-space:nowrap">' + label + '</button>';
+  }
+  h += '<div style="display:flex;gap:5px;margin-top:6px">'
+    + typBtn('all', 'الكل') + typBtn('med', 'دواء') + typBtn('nonmed', 'غير دواء') + '</div>';
+  function typHit(x) {
+    if (typ === 'all') return true;
+    return !!x && x.cls === typ;
+  }
+  function typNote(list) {
+    if (typ === 'all') return '';
+    var un = (list || []).filter(function (x) { return !x || !x.cls; }).length;
+    return un ? ('<div class="card-s" style="margin-top:6px">' + nf(un) + ' صنف مش في تصديري الأدوية ولا غير الأدوية — بيظهر تحت «الكل» بس.</div>') : '';
+  }
+
   if (filt === 'hidden') {
+    var hidShown = (hid || []).filter(typHit);
+    h += typNote(hid);
     h += '<div class="card" style="margin-top:10px"><div class="card-h"><div class="card-t">المحذوفة من قايمة الطلب</div>'
-      + '<div class="card-s">' + nf(hid.length) + ' صنف</div></div>';
+      + '<div class="card-s">' + nf(hidShown.length) + ' صنف</div></div>';
     if (!hid.length) {
       h += '<div class="card-s">مفيش حاجة محذوفة.</div>';
+    } else if (!hidShown.length) {
+      h += '<div class="card-s">مفيش صنف من النوع ده في المحذوف.</div>';
     } else {
       h += '<div class="card-s" style="margin-bottom:8px;line-height:1.7">الأصناف دي مش بتظهر في القايمة ومش هتترجع لوحدها بعد أي استيراد. '
         + 'دوس «استرجاع» ترجع زي ما كانت.</div>'
-        + hid.map(function (x) {
+        + hidShown.map(function (x) {
             return '<div class="row" data-ohide="' + esc(x.code) + '"><div class="row-main"><div class="row-t">' + esc(x.name || x.code) + '</div>'
               + '<div class="row-s">كود ' + esc(x.code) + (x.at ? ' · اتحذف ' + esc(ordWhen_(x.at)) : '') + '</div></div>'
               + '<button class="mchip" style="padding:7px 11px;font-size:11.5px;color:var(--ok);border-color:#BFE3DA" '
@@ -3335,10 +3364,11 @@ function screenOrder() {
     return h + '</div>';
   }
 
-  var shown = (filt === 'high') ? highRows : lowRows;
+  var shown = ((filt === 'high') ? highRows : lowRows).filter(typHit);
 
   h += '<div class="notice" style="margin-top:10px;line-height:1.7">الكمية اللي بتطلبها قرارك: القايمة بتقول رصيد كل صنف ومعدل بيعه في الشهر والتغطية اللي فاضلة منه، مش كمية مقترحة. '
     + 'والترتيب بالتغطية — اللي ملهاش تغطية محسوبة (بتتباع بوحدات من غير معامل علبة) بتفضل في القايمة وباين عليها «—».</div>';
+  h += typNote(((filt === 'high') ? highRows : lowRows).map(function (x) { return x.it; }));
   if (!shown.length) {
     h += '<div class="empty"><div class="empty-t">مفيش صنف في المجموعة دي</div></div></div>';
     return h;
