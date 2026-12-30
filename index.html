@@ -2849,8 +2849,9 @@ function screenDays() {
   var total = 0, closed = 0;
   days.forEach(function (x) { total += (Number(x.raw) || 0); if (!(Number(x.raw) > 0)) closed++; });
   var ms = d.monthStat || null;
-  var sheetV = ms ? Number(ms.sales) : null;
-  var diff = (sheetV === null || !isFinite(sheetV)) ? null : (total - sheetV);
+  /* المقارنة مع صافي الشهر من مالكه (MonthStats) — الرقم الإجمالي مش بيظهر على الشاشة خالص */
+  var sheetV = (d.total !== undefined && d.total !== null && isFinite(Number(d.total))) ? Number(d.total) : null;
+  var diff = (sheetV === null) ? null : (total - sheetV);
   var pct = (diff === null || !sheetV) ? null : (diff / sheetV * 100);
   var matched = (pct !== null && Math.abs(pct) <= 0.5);
 
@@ -2864,16 +2865,15 @@ function screenDays() {
 
   h += '<div class="grid2" style="margin-top:10px">'
     + kpi('مجموع الأيام', egp2(total), 'ج.م', nf(days.length) + ' يوم · ' + nf(closed) + ' يوم مقفول', I.trend, 'teal')
-    + kpi('رقم التقارير', sheetV === null ? '—' : egp2(sheetV), 'ج.م',
-          ms ? ('من ملف الفواتير · ' + nf(ms.invoices) + ' فاتورة') : 'مش متاح', I.coins, '')
+    + kpi('فواتير الشهر', ms ? nf(ms.invoices) : '—', 'فاتورة',
+          'نفس قراءة الرئيسية', I.coins, '')
     + '</div>';
 
   if (diff !== null) {
     h += '<div class="card-s" style="margin-top:10px;line-height:1.9">'
       + (matched
-          ? 'الأرقام فوق من نفس قراءة الفواتير اللي بيطلع منها رقم التقارير — مفيش فرق بينهم.'
-          : 'الفرق بين مجموع الأيام ورقم التقارير: <b>' + (diff >= 0 ? '+' : '') + egp2(diff) + ' ج.م</b>'
-            + (pct === null ? '' : (' (' + (pct >= 0 ? '+' : '') + (Math.round(pct * 10) / 10) + '%)')))
+          ? 'مجموع الأيام هو نفسه صافي مبيعات الشهر اللي في الرئيسية — رقم واحد.'
+          : 'مجموع الأيام وصافي الشهر مختلفين بـ <b>' + (diff >= 0 ? '+' : '') + egp2(diff) + ' ج.م</b> — دي مشكلة حساب، مش عرض.')
       + '</div>';
   }
   if (d.skipWhy && d.skipWhy.shifted) {
