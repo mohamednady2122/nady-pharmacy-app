@@ -3331,13 +3331,19 @@ function screenOrder() {
   }
   h += '<div style="display:flex;gap:5px;margin-top:6px">'
     + typBtn('all', 'الكل') + typBtn('med', 'دواء') + typBtn('nonmed', 'غير دواء') + '</div>';
+  function typClsOf(x) {
+    if (!x) return '';
+    if (x.cls !== undefined && x.cls !== null) return String(x.cls);
+    if (x.it) return String(x.it.cls || '');
+    return '';
+  }
   function typHit(x) {
     if (typ === 'all') return true;
-    return !!x && x.cls === typ;
+    return typClsOf(x) === typ;
   }
   function typNote(list) {
     if (typ === 'all') return '';
-    var un = (list || []).filter(function (x) { return !x || !x.cls; }).length;
+    var un = (list || []).filter(function (x) { return !typClsOf(x); }).length;
     return un ? ('<div class="card-s" style="margin-top:6px">' + nf(un) + ' صنف مش في تصديري الأدوية ولا غير الأدوية — بيظهر تحت «الكل» بس.</div>') : '';
   }
 
