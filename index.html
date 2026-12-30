@@ -2623,6 +2623,9 @@ function moveResHtml(m) {
 function movePick(code) {
   var m = APP.move = APP.move || {};
   m.code = String(code || '');
+  var picked = null;
+  ((m.res && m.res.items) || []).forEach(function (x) { if (x && String(x.code) === m.code) picked = x; });
+  m.ledName = picked ? String(picked.name || '') : '';
   m.led = null; m.ledBusy = true; m.ledErr = '';
   paintMoveLedger();
   jsonpGet(API_BASE + '?page=movements&code=' + encodeURIComponent(m.code), function (d) {
@@ -2656,7 +2659,9 @@ function moveLedHtml(m) {
   var d = m.led;
   if (!d) return '';
   var uw = d.factor ? 'علبة' : 'وحدة';
+  var nmHdr = String(m.ledName || d.name || '');
   var h = '<div class="card" style="margin-top:12px">'
+    + (nmHdr ? '<div class="row-t" style="padding-bottom:4px">' + esc(nmHdr) + '</div>' : '')
     + '<div class="card-h"><div class="card-t" style="font-size:14px">' + esc(d.code) + '</div>'
     + '<button class="mchip" onclick="moveClearLedger()">رجوع للبحث</button></div>'
     + '<div class="card-s" style="line-height:1.8">'
