@@ -185,7 +185,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '6.1 — 2026-12-31';
+var APP_VERSION = '6.2 — 2026-12-31';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -4468,6 +4468,7 @@ function bootAuth() {
   jsonpGet(API_BASE + '?page=authInfo', function (d) {
     APP.auth = { known: !!(d && d.ok), authOn: !!(d && d.authOn), needsSetup: !!(d && d.needsSetup),
                  pharmacy: (d && d.pharmacy) || '', role: (d && d.role) || '', user: (d && d.user) || '' };
+    if (APP.auth.needsSetup && !tokGet()) { renderSetup(''); return; }
     if (APP.auth.authOn && !tokGet()) { renderLogin(''); return; }
     if (APP.auth.role === 'employee') { renderEmp(); return; }
     load();
