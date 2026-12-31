@@ -185,7 +185,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '5.9 — 2026-12-31';
+var APP_VERSION = '6.0 — 2026-12-31';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -4230,6 +4230,112 @@ function ufUse(code, unit, factor, why, inputId) {
     }, function (e) { if (msg) msg.textContent = 'مقدرتش أحفظ: ' + e; });
 }
 
+/* ---------- شاشة الموظف: مخزون بس ---------- */
+var EMP = { q: '' };
+
+function renderEmp(msg) {
+  var root = authRoot();
+  root.innerHTML = '<div class="wrap" style="max-width:520px;margin:0 auto;padding:12px">'
+    + '<div class="card" style="margin-top:0">'
+    + '<div class="card-h"><div style="min-width:0;flex:1">'
+    + '<div class="card-t">مخزون ' + esc((APP.auth && APP.auth.pharmacy) || 'الصيدلية') + '</div>'
+    + '<div class="card-s">' + esc((APP.auth && APP.auth.user) || '') + ' · ' + esc(APP_VERSION) + '</div></div>'
+    + '<button class="mchip" onclick="doLogout()">خروج</button></div>'
+    + '<div id="empBody" class="card-s" style="margin-top:8px">' + esc(msg || 'بيحمّل…') + '</div></div></div>';
+  jsonpGet(API_BASE + '?page=emp', function (d) {
+    var el = document.getElementById('empBody');
+    if (!el) return;
+    if (!d || !d.ok) {
+      el.innerHTML = '<div style="color:var(--bad)">' + esc((d && d.error) || 'مقدرتش أجيب المخزون — جرّب تحديث') + '</div>'
+        + '<button class="mchip on" style="margin-top:8px" onclick="renderEmp(\'\')">جرّب تاني</button>';
+      return;
+    }
+    APP.emp = d;
+    el.innerHTML = '<div style="font-size:12.5px;line-height:1.9">'
+      + '<b>' + nf(d.count) + '</b> صنف · <b>' + nf(d.zero) + '</b> خالص · آخر تحديث ' + esc(d.generatedAt || '') + '</div>';
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.style.marginTop = '10px';
+    card.innerHTML = '<div class="search"><input id="empq" placeholder="اكتب اسم الصنف أو الكود" '
+      + 'oninput="empFilter(this.value)" style="border:0;outline:0;flex:1;font-size:13px;background:transparent"></div>'
+      + '<div id="empList" style="margin-top:8px"></div>';
+    document.querySelector('.wrap').appendChild(card);
+    empFilter('');
+  }, 45000);
+}
+
+function empFilter(q) {
+  EMP.q = String(q || '').trim().toLowerCase();
+  var el = document.getElementById('empList');
+  if (!el || !APP.emp) return;
+  var rows = (APP.emp.items || []).filter(function (x) {
+    if (!EMP.q) return x.qty > 0;
+    return String(x.name || '').toLowerCase().indexOf(EMP.q) > -1 || String(x.code || '').indexOf(EMP.q) > -1;
+  });
+  var shown = rows.slice(0, 200);
+  el.innerHTML = (shown.length ? shown.map(function (x) {
+    return '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.name || ('كود ' + x.code)) + '</div>'
+      + '<div class="row-s">كود ' + esc(String(x.code)) + (x.company ? ' · ' + esc(x.company) : '')
+      + (x.price ? ' · ' + nf(x.price, 2) + ' ج.م' : '') + '</div></div>'
+      + '<div class="row-v"><b>' + nf(x.qty, 2) + '</b><span>' + esc(x.unit || '') + '</span></div></div>';
+  }).join('') : '<div class="card-s">مفيش أصناف مطابقة.</div>')
+    + (rows.length > shown.length ? '<div class="card-s" style="margin-top:6px">و' + nf(rows.length - shown.length) + ' صنف كمان — ضيّق البحث.</div>' : '');
+}
+
+/* ---------- إدارة الموظفين (للمسؤول) ---------- */
+function openUsers() {
+  authRoot().innerHTML = '<div style="max-width:520px;margin:0 auto;padding:12px">'
+    + '<div class="card" style="margin-top:0"><div class="card-h"><div class="card-t">الحسابات</div>'
+    + '<button class="mchip" onclick="load()">رجوع</button></div>'
+    + '<div id="usList" class="card-s">بيحمّل…</div></div>'
+    + '<div class="card"><div class="card-t">إضافة حساب</div>'
+    + authField('nuUser', 'اسم المستخدم', 'text', 'حروف إنجليزى وأرقام، من ٣ لـ ٢٠')
+    + authField('nuName', 'الاسم', 'text')
+    + authField('nuPass', 'كلمة السر', 'password', '٨ حروف على الأقل')
+    + '<div style="margin-top:10px"><div style="font-size:12px;font-weight:700;margin-bottom:4px">الدور</div>'
+    + '<select id="nuRole" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:12px;font-size:14px">'
+    + '<option value="employee">موظف — البيع والمخزون بس</option>'
+    + '<option value="owner">مسؤول — كل حاجة</option></select></div>'
+    + '<div id="nuMsg" class="card-s" style="margin-top:8px;color:var(--bad)"></div>'
+    + '<button class="mchip on" style="width:100%;margin-top:10px;padding:11px" onclick="doAddUser()">إضافة</button>'
+    + '</div></div>';
+  loadUsers();
+}
+
+function loadUsers() {
+  authPost({ action: 'listUsers' }, function (d) {
+    var el = document.getElementById('usList');
+    if (!el) return;
+    if (!d || !d.ok) { el.innerHTML = '<span style="color:var(--bad)">' + esc((d && d.error) || 'مقدرتش أجيب الحسابات') + '</span>'; return; }
+    var us = d.users || [];
+    el.innerHTML = us.length ? us.map(function (u) {
+      return '<div class="row"><div class="row-main"><div class="row-t">' + esc(u.name || u.username) + '</div>'
+        + '<div class="row-s">' + esc(u.username) + ' · ' + (u.role === 'owner' ? 'مسؤول' : 'موظف')
+        + (u.lastLogin ? ' · آخر دخول ' + esc(u.lastLogin) : '') + '</div></div>'
+        + '<div class="row-v">' + (u.active === '0'
+            ? '<span class="pill down">موقوف</span>'
+            : '<button class="mchip" onclick="doToggleUser(\'' + esc(u.username) + '\',0)">إيقاف</button>') + '</div></div>';
+    }).join('') : '<div class="card-s">لسه مفيش حسابات تانية.</div>';
+  });
+}
+
+function doAddUser() {
+  function v(id) { return (document.getElementById(id) || {}).value || ''; }
+  var m = document.getElementById('nuMsg');
+  if (m) m.textContent = 'بيتعمل…';
+  authPost({ action: 'addUser', username: String(v('nuUser')).trim().toLowerCase(), fullname: v('nuName'),
+             password: v('nuPass'), role: v('nuRole') }, function (d) {
+    if (d && d.ok) { openUsers(); return; }
+    if (m) m.textContent = (d && d.error) || 'مقدرتش أضيف الحساب';
+  });
+}
+function doToggleUser(username, active) {
+  authPost({ action: 'setUserActive', username: username, active: active }, function (d) {
+    if (d && d.ok) loadUsers();
+    else { var el = document.getElementById('usList'); if (el) el.innerHTML = '<span style="color:var(--bad)">' + esc((d && d.error) || 'مقدرتش') + '</span>'; }
+  });
+}
+
 /* ---------- الحساب: تسجيل ودخول ---------- */
 function authPost(body, cb) {
   var rid = 'au' + Math.random().toString(36).slice(2, 12);
@@ -4341,7 +4447,8 @@ function accountCard() {
   }
   if (tokGet()) {
     return '<div class="card" style="margin-top:0"><div class="card-h"><div class="card-t">الحساب</div>'
-      + '<div class="card-s">' + esc(a.pharmacy || '') + '</div></div>'
+      + '<div class="card-s">' + esc(a.pharmacy || '') + (a.user ? ' · ' + esc(a.user) : '') + '</div></div>'
+      + '<button class="mchip on" style="margin-top:6px" onclick="openUsers()">الحسابات والموظفين</button>'
       + '<button class="mchip" style="margin-top:6px" onclick="doLogout()">خروج</button></div>';
   }
   return '';
@@ -4358,8 +4465,9 @@ function doLogout() { tokSet(''); location.reload(); }
 function bootAuth() {
   jsonpGet(API_BASE + '?page=authInfo', function (d) {
     APP.auth = { known: !!(d && d.ok), authOn: !!(d && d.authOn), needsSetup: !!(d && d.needsSetup),
-                 pharmacy: (d && d.pharmacy) || '' };
+                 pharmacy: (d && d.pharmacy) || '', role: (d && d.role) || '', user: (d && d.user) || '' };
     if (APP.auth.authOn && !tokGet()) { renderLogin(''); return; }
+    if (APP.auth.role === 'employee') { renderEmp(); return; }
     load();
   }, 20000);
 }
