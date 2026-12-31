@@ -185,7 +185,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '6.3 — 2026-12-31';
+var APP_VERSION = '6.4 — 2026-12-31';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1973,7 +1973,7 @@ function screenRecon() {
   }
   if (r.err) {
     return h + '<div style="font-size:12.5px;line-height:1.9;color:var(--bad)">' + esc(r.err) + '</div>'
-      + '<div class="card-s" style="margin-top:6px">لو اتكرر، اتأكد من النت وجرّب تاني.</div></div>';
+      + '<div class="card-s" style="margin-top:6px">السيرفر ماردّش في الوقت المتوقع. جرّب تاني بعد شوية — البيانات بتاعتك زي ما هي.</div></div>';
   }
   var d = r.data;
   if (!d) {
