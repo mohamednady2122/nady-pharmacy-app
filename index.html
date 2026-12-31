@@ -185,7 +185,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '5.7 — 2026-12-28';
+var APP_VERSION = '5.8 — 2026-12-31';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -562,6 +562,7 @@ function screenBody() {
   if (APP.screen === 'budget') return screenBudget();
   if (APP.screen === 'reports') return screenReports();
   if (APP.screen === 'imports') return screenImports();
+  if (APP.screen === 'recon') return screenRecon();
   if (APP.screen === 'rate') return screenRate();
   if (APP.screen === 'units') return screenUnits();
   if (APP.screen === 'trend') return screenTrend();
@@ -1855,10 +1856,175 @@ function screenReports() {
   return h;
 }
 
+/* ---------- جلسة الاستيراد: كل ملف بيتحفظ بيتسجل هنا لحد ما يقفل الشاشة ---------- */
+function sessPush(label, rows, at) {
+  APP.sess = APP.sess || [];
+  APP.sess.push({ label: label || '', rows: Number(rows) || 0, at: at || '' });
+}
+function sessCard() {
+  var s = APP.sess || [];
+  if (!s.length) return '';
+  var tot = 0;
+  s.forEach(function (x) { tot += x.rows || 0; });
+  return '<div class="card" style="margin-top:0"><div class="card-h"><div class="card-t">استيراد الجلسة دي</div>'
+    + '<div class="card-s">' + nf(s.length) + ' ملف · ' + nf(tot) + ' سطر</div></div>'
+    + s.map(function (x) {
+        return '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.label) + '</div>'
+          + '<div class="row-s">' + nf(x.rows) + ' سطر' + (x.at ? ' · ' + esc(x.at) : '') + '</div></div>'
+          + '<div class="row-v"><span class="pill up">تم</span></div></div>';
+      }).join('')
+    + '<div class="card-s" style="margin-top:8px;line-height:1.8">لما تخلص الملفات، شغّل المطابقة من الكارت اللي فوق.</div></div>';
+}
+
+/* ---------- الحركات: بتتبني على السيرفر بعد كل استيراد ---------- */
+function rebuildLine(r) {
+  var st = (APP.upload && APP.upload.rebuild) || null;
+  if (st && st.state === 'working') {
+    return '<div class="card-s" style="margin-top:8px">بنجهّز حركات المخزون… سيب الشاشة مفتوحة.</div>';
+  }
+  if (st && st.state === 'error') {
+    return '<div class="card-s" style="margin-top:8px;color:var(--bad)">' + esc(st.error) + '</div>'
+      + '<div class="up-actions"><button onclick="postRebuild(\'' + esc(String((r && r.token) || '')) + '\')">جرّب الحركات تاني</button></div>';
+  }
+  var rb = r && r.rebuilt;
+  if (!rb) return '';
+  if (rb.ok) {
+    return '<div style="font-size:12.5px;margin-top:6px;line-height:1.8"><b>الحركات:</b> اتعاد بناؤها — ' + nf(rb.rows) + ' حركة'
+      + (rb.countRows ? ' · جرد ' + nf(rb.countRows) + ' صنف' : '')
+      + (rb.retRows ? ' · مرتجعات ' + nf(rb.retRows) + ' سطر' : '')
+      + '</div>';
+  }
+  return '<div class="card-s" style="margin-top:6px;color:var(--bad)">الملف اتحفظ، بس الحركات لسه: ' + esc(rb.error || '') + '</div>';
+}
+
+function postRebuild(token) {
+  if (!APP.upload || APP.upload.stage !== 'saved') return;
+  APP.upload.rebuild = { state: 'working' };
+  render();
+  fetch(API_BASE, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'rebuild', token: token || '' }) })
+    .then(function () { pollRebuild(token, 0); })
+    .catch(function () { pollRebuild(token, 0); });
+}
+function pollRebuild(token, n) {
+  if (!APP.upload || APP.upload.stage !== 'saved') return;
+  if (n > 90) {
+    APP.upload.rebuild = { state: 'error', error: 'الحركات خدت وقت أطول من المتوقع. الملف اتحفظ — دوس «جرّب الحركات تاني».' };
+    render(); return;
+  }
+  jsonpGet(API_BASE + '?page=uploadStatus&token=' + encodeURIComponent(token || ''), function (d) {
+    if (!APP.upload || APP.upload.stage !== 'saved') return;
+    if (d && d.ok && (d.rows !== undefined || d.countRows !== undefined || d.at)) {
+      APP.upload.rebuild = { state: 'done' };
+      if (APP.upload.result) APP.upload.result.rebuilt = d;
+      render(); load(); return;
+    }
+    setTimeout(function () { pollRebuild(token, n + 1); }, 2500);
+  }, 12000);
+}
+
+/* ---------- المطابقة: الدفاتر مقابل الرف ---------- */
+var RECON_FILTERS = [['all', 'الكل'], ['big', 'الأكبر'], ['below', 'تحت الرف'], ['above', 'فوق الرف']];
+
+function reconCard() {
+  var r = APP.recon || {};
+  var d = r.data;
+  var sub = d
+    ? (nf(d.zeroDiff) + ' مطابق · ' + nf(d.notZero) + ' فيه فرق' + (d.at ? ' · آخر تشغيل ' + esc(niceDate_(d.at)) : ''))
+    : 'قارن رصيد الحركة برصيد الرف، واطلع على فرق كل صنف بالاسم';
+  return '<div class="card" style="margin-top:0;cursor:pointer" onclick="openRecon()">'
+    + '<div class="row" style="border:0;padding:2px 0"><div class="row-main">'
+    + '<div class="row-t">المطابقة — الدفاتر مقابل الرف</div>'
+    + '<div class="row-s">' + sub + '</div></div>'
+    + '<div class="row-v"><b>‹</b></div></div></div>';
+}
+
+function openRecon() {
+  APP.screen = 'recon';
+  render();
+  if (!(APP.recon && APP.recon.data) && !(APP.recon && APP.recon.loading)) runRecon();
+}
+
+function runRecon() {
+  var f = (APP.recon && APP.recon.filter) || 'all';
+  APP.recon = { loading: true, filter: f };
+  render();
+  jsonpGet(API_BASE + '?page=recon', function (d) {
+    if (!APP.recon || !APP.recon.loading) return;
+    if (d && d.ok) APP.recon = { data: d, filter: f };
+    else APP.recon = { err: (d && d.error) || 'مقدرتش أشغّل المطابقة دلوقتي — جرّب تاني.', filter: f };
+    render();
+  }, 90000);
+}
+
+function reconFilter(f) { if (APP.recon) { APP.recon.filter = f; render(); } }
+
+function screenRecon() {
+  var r = APP.recon || {};
+  var h = '<div class="card" style="margin-top:0">'
+    + '<div class="card-h" style="align-items:flex-start"><div style="min-width:0;flex:1">'
+    + '<div class="card-t">المطابقة — الدفاتر مقابل الرف</div>'
+    + '<div class="card-s">رصيد الحركة لكل صنف مقابل رصيد المخزون</div></div>'
+    + '<button class="mchip" onclick="runRecon()">' + (r.loading ? 'بيشتغل…' : 'شغّلها تاني') + '</button></div>';
+
+  if (r.loading) {
+    return h + '<div style="font-size:12.5px;line-height:1.9">بقرا الحركات والمخزون وبقارن صنف صنف…</div>'
+      + '<div class="card-s" style="margin-top:6px">سيب الشاشة مفتوحة، ده بياخد ثواني.</div></div>';
+  }
+  if (r.err) {
+    return h + '<div style="font-size:12.5px;line-height:1.9;color:var(--bad)">' + esc(r.err) + '</div>'
+      + '<div class="card-s" style="margin-top:6px">لو اتكرر، اتأكد من النت وجرّب تاني.</div></div>';
+  }
+  var d = r.data;
+  if (!d) {
+    return h + '<div class="card-s" style="margin-top:6px;line-height:1.8">دوس «شغّلها تاني» عشان تبدأ.</div></div>';
+  }
+
+  h += '<div class="grid2" style="margin-top:12px">'
+    + '<div class="kpi"><div class="kpi-label">أصناف في المخزون</div><div class="kpi-value">' + nf(d.stockCodes) + '</div></div>'
+    + '<div class="kpi"><div class="kpi-label">مطابق تماماً</div><div class="kpi-value" style="color:var(--ok)">' + nf(d.zeroDiff) + '</div></div>'
+    + '<div class="kpi"><div class="kpi-label">فيه فرق</div><div class="kpi-value" style="color:#8A5A00">' + nf(d.notZero) + '</div></div>'
+    + '<div class="kpi"><div class="kpi-label">تحت الرف / فوق الرف</div><div class="kpi-value" style="font-size:16px">' + nf(d.belowStock) + ' / ' + nf(d.aboveStock) + '</div></div>'
+    + '</div>';
+
+  if (d.noMovements) {
+    h += '<div class="card-s" style="margin-top:8px;line-height:1.8">' + nf(d.noMovements)
+      + ' صنف في المخزون من غير أي حركة مسجلة — مش فرق، ده صنف لسه مله حركة.</div>';
+  }
+
+  h += '<div class="up-type" style="margin-top:12px">' + RECON_FILTERS.map(function (t) {
+    return '<button class="' + ((r.filter || 'all') === t[0] ? 'on' : '') + '" onclick="reconFilter(\'' + t[0] + '\')">' + t[1] + '</button>';
+  }).join('') + '</div>';
+
+  var list = (d.all || []).filter(function (x) {
+    if ((r.filter || 'all') === 'below') return x.diff < 0;
+    if ((r.filter || 'all') === 'above') return x.diff > 0;
+    return true;
+  });
+  if ((r.filter || 'all') === 'big') list = list.slice(0, 30);
+
+  h += '<div class="card" style="margin-top:12px"><div class="card-h"><div class="card-t">الفرق بالصنف</div>'
+    + '<div class="card-s">' + nf(list.length) + ' صنف · دوس على الصنف تشوف حركاته</div></div>'
+    + (list.length
+        ? list.map(function (x) {
+            var tone = x.diff < 0 ? 'var(--bad)' : '#8A5A00';
+            return '<div class="row" style="cursor:pointer" onclick="openItem(\'' + esc(String(x.code || '')) + '\')">'
+              + '<div class="row-main"><div class="row-t">' + esc(x.name || ('كود ' + x.code)) + '</div>'
+              + '<div class="row-s">كود ' + esc(String(x.code || '')) + ' · الدفاتر ' + nf(x.bal, 2) + ' · الرف ' + nf(x.stock, 2) + '</div></div>'
+              + '<div class="row-v"><b style="color:' + tone + '">' + (x.diff > 0 ? '+' : '') + nf(x.diff, 2) + '</b></div></div>';
+          }).join('')
+        : '<div class="card-s">مفيش أصناف في الفلتر ده.</div>')
+    + '</div>';
+
+  h += '<div class="card-s" style="margin-top:10px;line-height:1.9">الفرق مش معناه حساب غلط: حركة ناقصة، مرتجع بوحدة تانية، أو جرد لسه مش مستورد. افتح الصنف وشوف حركاته واحدة واحدة.</div>';
+  if (d.at) h += '<div class="card-s" style="margin-top:4px">آخر تشغيل ' + esc(niceDate_(d.at)) + '</div>';
+  return h;
+}
+
 /* ---------- imports ---------- */
 function screenImports() {
   var d = APP.data, rows = d.imports || [];
-  var h = uploadCard();
+  var h = reconCard() + sessCard() + uploadCard();
   if (!rows.length) {
     h += '<div class="card"><div class="empty"><div class="empty-ico">' + I.imports + '</div>'
       + '<div class="empty-t">لم يتم استيراد أي ملف بعد</div>'
@@ -1900,7 +2066,7 @@ function importGroups(rows) {
 }
 
 /* ---------- upload ---------- */
-var UP_TYPES = [['sales', 'مبيعات'], ['purchases', 'مشتريات'], ['stock', 'مخزون'], ['items', 'أصناف']];
+var UP_TYPES = [['sales', 'مبيعات'], ['purchases', 'مشتريات'], ['stock', 'مخزون'], ['count', 'جرد'], ['pret', 'مرتجعات المشتريات'], ['items', 'أصناف']];
 
 function uploadCard() {
   var up = APP.upload || {};
@@ -1976,6 +2142,20 @@ function uploadCard() {
             + '<br><span style="color:#0A6B4A">' + esc(p.stock.note) + '</span></div>'
           : '<div class="card-s" style="margin-top:10px;color:var(--bad)">' + esc(p.stock.note || 'مقدرتش أحلل المخزون') + '</div>')
         : '')
+      + (p.count ? (p.count.ok
+          ? '<div class="card-s" style="margin-top:10px;line-height:1.9">'
+            + '<b>تحليل الجرد:</b> ' + nf(p.count.items) + ' صنف · الفرق الإجمالي ' + nf(p.count.sumDelta, 2) + ' علبة'
+            + (p.count.from ? '<br>تاريخ الجرد ' + esc(p.count.from) + ((p.count.to && p.count.to !== p.count.from) ? ' → ' + esc(p.count.to) : '') : '')
+            + (p.count.noCode ? '<br>' + nf(p.count.noCode) + ' سطر من غير كود اتساب' : '')
+            + (p.count.noQty ? '<br>' + nf(p.count.noQty) + ' سطر كمية صفر اتساب' : '')
+            + '<br><span style="color:#0A6B4A">' + esc(p.count.note) + '</span></div>'
+          : '<div class="card-s" style="margin-top:10px;color:var(--bad)">' + esc(p.count.note || 'مقدرتش أحلل الجرد') + '</div>') : '')
+      + (p.pret ? (p.pret.ok
+          ? '<div class="card-s" style="margin-top:10px;line-height:1.9">'
+            + '<b>تحليل المرتجعات:</b> ' + nf(p.pret.lines) + ' سطر · ' + nf(p.pret.codes) + ' صنف · إجمالي ' + nf(p.pret.sumQty, 2) + ' وحدة'
+            + (p.pret.from ? '<br>من ' + esc(p.pret.from) + ' إلى ' + esc(p.pret.to) : '')
+            + '<br><span style="color:#0A6B4A">' + esc(p.pret.note) + '</span></div>'
+          : '<div class="card-s" style="margin-top:10px;color:var(--bad)">' + esc(p.pret.note || 'مقدرتش أحلل المرتجعات') + '</div>') : '')
       + '<div class="up-actions"><button class="ok" onclick="confirmUpload()">تمام، احفظ</button>'
       + '<button class="no" onclick="cancelUpload()">مش كده</button></div>';
   } else if (up.stage === 'saved' && up.result) {
@@ -1989,8 +2169,10 @@ function uploadCard() {
       + '<div><b>رقم العملية:</b> ' + esc(r.importId) + '</div>'
       + (r.replacedStock ? '<div class="card-s" style="margin-top:6px;font-weight:700">هيستبدل صورة المخزون السابقة</div>' : '')
       + (r.fileNote ? '<div class="card-s" style="margin-top:6px">' + esc(r.fileNote) + '</div>' : '')
+      + rebuildLine(r)
       + '</div>'
-      + '<div class="up-actions"><button onclick="resetUpload()">ارفع ملف تاني</button></div>';
+      + '<div class="up-actions"><button onclick="resetUpload()">ارفع ملف تاني</button>'
+      + '<button onclick="openRecon()">شوف المطابقة</button></div>';
   } else if (up.stage === 'error') {
     h += '<div style="font-size:12.5px;line-height:1.9;color:var(--bad)">' + esc(up.error || 'حصل خطأ') + '</div>'
       + '<div class="up-actions">'
@@ -2040,28 +2222,11 @@ function postUpload(action) {
   APP.upload.pendingAction = action;
   render();
   /* الكود بيتولد على التليفون قبل الإرسال، فالطلب ليه رقم من أول لحظة — والبصمة بتفضل معاه لو النت قطع */
-  fetch(API_BASE, { method: 'POST', body: body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
-    .then(function (r) { return r.text(); })
-    .then(function (t) {
-      var d = null;
-      try { d = JSON.parse(t); } catch (e) { d = null; }
-      if (d && d.ok) { showResult(d); return; }          /* خلص بسرعة — مفيش داعي للانتظار */
-      if (d && d.locked) { APP.upload.stage = 'error'; APP.upload.error = d.error || 'محتاج كود الجهاز'; render(); return; }
-      if (d && d.error && !d.ok) { APP.upload.stage = 'error'; APP.upload.error = d.error; render(); return; }
-      pollUpload(0);                                      /* السيرفر لسه شغال — بنسأل عن الحالة */
-    })
-    .catch(function () {
-      var tries = (APP.upload.sendTries || 0);
-      if (tries < 2) {
-        APP.upload.sendTries = tries + 1;
-        render();
-        setTimeout(function () { postUpload(action); }, 2000);
-        return;
-      }
-      APP.upload.stage = 'error';
-      APP.upload.error = 'الإرسال وقف في النص. البيانات لسه محفوظة على التليفون — دوس «كمّل من نفس المكان».';
-      render();
-    });
+  /* الرد مش مقروء من المتصفح (الطلب خارج النطاق)، والنتيجة بتتقرأ من صفحة الحالة بنفس الكود.
+     النداء بيرجع بعد ما السيرفر يرد، فبنبدأ نسأل عن الحالة من أول لحظة. */
+  fetch(API_BASE, { method: 'POST', mode: 'no-cors', body: body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+    .then(function () { pollUpload(0); })
+    .catch(function () { pollUpload(0); });
 }
 
 /* نتيجة جاهزة: معاينة أو محفوظ */
@@ -2147,12 +2312,15 @@ function pollUpload(tries) {
       APP.upload.total = dd.total || 0;
       APP.upload.items = dd.items || 0;
       if (dd.done) {
+        var tokRun = APP.upload.token;
         APP.upload = { stage: 'saved', result: { typeLabel: 'مبيعات', rows: dd.processed || 0,
-          importId: dd.importId || '', items: dd.items || 0,
+          importId: dd.importId || '', items: dd.items || 0, token: tokRun,
           newInvoices: dd.newInvoices, skippedInvoices: dd.skippedInvoices,
           fileNote: dd.note || 'اتجمّع في إحصاءات الأصناف — الأرقام ظاهرة في معدل بيع الأصناف.' } };
+        sessPush('مبيعات', dd.processed || 0, '');
         render();
         load();
+        postRebuild(tokRun);
         return;
       }
       APP.upload.stage = 'saving';
@@ -2162,6 +2330,7 @@ function pollUpload(tries) {
     }
     if (APP.upload.pendingAction === 'commit') {
       APP.upload = { stage: 'saved', result: dd };
+      if (dd && dd.ok !== false) sessPush(dd.typeLabel, dd.rows, '');
       render();
       load();
       setTimeout(function () { load(); }, 2500);
@@ -2243,7 +2412,7 @@ function keyWith(url) {
   };
 })();
 
-function jsonpGet(url, cb) {
+function jsonpGet(url, cb, ms) {
   var name = 'nadyr' + Date.now() + Math.floor(Math.random() * 1000);
   var done = false;
   window[name] = function (d) { if (done) return; done = true; cb(d); };
@@ -2251,7 +2420,7 @@ function jsonpGet(url, cb) {
   s.src = keyWith(url) + (url.indexOf('?') > -1 ? '&' : '?') + 'callback=' + name + '&t=' + Date.now();
   s.onerror = function () { if (done) return; done = true; cb(null); };
   document.body.appendChild(s);
-  setTimeout(function () { if (!done) { done = true; cb(null); } }, 20000);
+  setTimeout(function () { if (!done) { done = true; cb(null); } }, ms || 20000);
 }
 
 function screenRate() {
