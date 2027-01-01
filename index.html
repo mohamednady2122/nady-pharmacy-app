@@ -185,7 +185,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbwXs53Kp0A1UOdrEWK5R-emg4No2gfR2G_aQ5EHRlyBDMZXf8cXkM2fgKlpSIACKGd3/exec";
-var APP_VERSION = '6.8 - 2027-01-02';
+var APP_VERSION = '6.9 - 2027-01-02';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1547,6 +1547,19 @@ function bSummarySentences(m) {
 
 function r2f(v) { return Math.round((Number(v) || 0) * 100) / 100; }
 
+/* الشهر الحالي بحساب يوم ٤ الفجر — بيتحرك لوحده مع التاريخ، مفيش شهر ثابت في الكود */
+function curMonthKey() {
+  var d = new Date();
+  if (d.getHours() < 4) d.setDate(d.getDate() - 1);
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+}
+function prevMonthKey(mk) {
+  var y = parseInt(String(mk).slice(0, 4), 10), m = parseInt(String(mk).slice(5, 7), 10);
+  if (!y || !m) return mk;
+  m = m - 1; if (m < 1) { m = 12; y = y - 1; }
+  return y + '-' + ('0' + m).slice(-2);
+}
+
 
 /* ===== ميزانية الشركة — كارت مبسط: كسبت كام وفلوسك راحت فين ===== */
 function toggleCompanyBudget() { APP.sbOpen = !APP.sbOpen; render(); }
@@ -1558,7 +1571,8 @@ function sbRowOld(label, val, src, strong, neg) {
 }
 function companyBudgetCard(d) {
   var s = (d && d.simple) || {};
-  var mk = s.month || '2026-12';
+  var cmk0 = curMonthKey();
+  var mk = s.month || ((d.budget3 && (d.budget3.months || []).some(function (x) { return x.month === cmk0; })) ? cmk0 : '2026-12');
   var b3 = ((d.budget3 && d.budget3.months) || []).filter(function (x) { return x.month === mk; })[0] || {};
   var open = !!APP.sbOpen;
   var h = '<div class="card" style="padding:0;margin-top:0"><button class="mchip" style="width:100%;border-radius:0;font-size:13px" onclick="toggleCompanyBudget()">'
@@ -1604,7 +1618,10 @@ function screenBudget() {
   if (!rows.length) return emptyCard('الميزانيه مش جاهزة', 'محتاجة استيراد المبيعات وتبويب المصروفات.');
 
   var months = rows.map(function (r) { return r.month; });
-  if (!APP.bMonth || months.indexOf(APP.bMonth) < 0) APP.bMonth = months[months.length - 1];
+  var cmk1 = curMonthKey();
+  if (!APP.bMonth || months.indexOf(APP.bMonth) < 0) {
+    APP.bMonth = months.indexOf(cmk1) > -1 ? cmk1 : months[months.length - 1];
+  }
   var idx = 0;
   rows.forEach(function (r, k) { if (r.month === APP.bMonth) idx = k; });
   var m = rows[idx];
@@ -1658,9 +1675,6 @@ function screenBudget() {
   var useHisCust = (m.custHisChange !== undefined && m.custHisChange !== null);
   var bStock = useHisStock ? m.stockHisChange : dStock;
   var bCust = useHisCust ? m.custHisChange : dCust;
-  var bridge = (m.netProfit !== null && bCust !== null && bStock !== null && dSupp !== null &&
-                m.goodsDraw !== null && m.cashDraw !== null)
-    ? r2f(m.netProfit - bCust - bStock + dSupp - m.goodsDraw - m.cashDraw) : null;
   h += '<div class="card"><div class="card-h"><div class="card-t">٢. الجسر من الربح للكاش</div><div class="card-s">من «كسبت كام» لـ«معاك كام»</div></div>'
     + tRow('صافي الربح', m.netProfit, 'اللي فوق')
     + tRow('− زيادة العملاء', bCust === null ? null : bCust, useHisCust
@@ -1671,20 +1685,6 @@ function screenBudget() {
         : (m.stockImplied !== undefined ? 'مستنتج من المشتريات والتكلفة — مش جرد' : 'بضاعة اتحولت لكاش أو العكس'))
     + tRow('+ حركة فرست', dSupp, 'اللي عليك لفرست زاد ولا قل — رصيده ' + (m.suppliers === null ? '—' : egp(m.suppliers)))
     + tRow('− سحب بضاعة', m.goodsDraw, 'بضاعة أخدتها لنفسك — مش مصروف')
-    + tRow('− سحب كاش', m.cashDraw, 'اللي سحبته كاش')
-    + ((m.drawerCoverage === 'none' || m.drawerCoverage === 'partial')
-        ? tRow('الكاش اللي خرج من غير تسجيل (مؤقت)', null, m.drawerCoverage === 'none'
-            ? 'الخزنة مش مسجلة للشهر ده — مفيش حركات في تبويب «الخزنه»، فمفيش رقم هنا'
-            : 'الخزنة مسجلة جزء من الشهر بس (' + (m.drawerFirstDay === null ? '—' : m.drawerFirstDay) + ' ليوم ' + (m.drawerLastDay === null ? '—' : m.drawerLastDay) + ') — الجسر مش مقصوص')
-        : (m.pairWith
-        ? tRow('الكاش اللي خرج من غير تسجيل (مؤقت)', null, 'الشهر ده والشهر اللي جنبه بيتقروا كفترة واحدة — دفعة فرست اتسجلت متأخرة شهر، والرقم في كارت «الفرق على مستوى السنة»')
-        : (m.bridgeBlocked
-            ? tRow('الكاش اللي خرج من غير تسجيل (مؤقت)', null, 'فرست مش مقصوص على آخر الشهر — الجسر الشهري مش مقصوص، ومش بنحط رقم هنا')
-            : tRow('الكاش اللي خرج من غير تسجيل (مؤقت)', (m.residHis === undefined ? null : m.residHis),
-                m.residHis === undefined
-                  ? 'مش محسوب — محتاج مخزون الشهر واللي قبله وخزنة الاتنين مسجلين في «الميزانيه»'
-                  : 'الربح − تغير المخزون − تغير العملاء + تغير فرست − تغير الخزنة. مؤقت، ومسميه سحب لحد ما يتأكد'))))
-    + tRow('= التغير في الكاش', bridge, 'المفروض يساوي الفرق بين رصيد آخر الشهر واللي قبله', true)
     + tRow('التغير الفعلي في الخزنة', m.cashChange, m.cashSource === 'sheet'
         ? 'من تبويب «الخزنه» في شيتك — مقروء ' + (d.generatedAt ? niceDate_(d.generatedAt) : '')
         : (m.cashSource === 'balance' ? 'من تبويب «الميزانيه» — عمود آخر المده' : 'من اللي كتبته'))
@@ -1714,31 +1714,6 @@ function screenBudget() {
             + ' · الفرق ' + gapTxt
             + ' · عملاؤك ' + (x.hisCust === null || x.hisCust === undefined ? '—' : egp(x.hisCust)) + esc(flagTxt) + '</div></div></div>';
         }).join('') + '</div>';
-  }
-
-  /* ---------- ٢ج. الفرق على مستوى السنة ---------- */
-  var rt = (d.budget3 && d.budget3.residTable) ? d.budget3.residTable : [];
-  if (rt.length) {
-    var pos = rt.filter(function (x) { return x.value !== null && x.value > 0; });
-    var neg = rt.filter(function (x) { return x.value !== null && x.value <= 0; });
-    var sumPos = pos.reduce(function (t, x) { return t + x.value; }, 0);
-    var sumNeg = neg.reduce(function (t, x) { return t + x.value; }, 0);
-    h += '<div class="card"><div class="card-h"><div class="card-t">الكاش اللي خرج من غير تسجيل — على مستوى السنة</div>'
-      + '<div class="card-s">الربح − تغير المخزون − تغير العملاء + تغير فرست − تغير الخزنة. أرقام مؤقتة</div></div>'
-      + ((d.budget3 && d.budget3.drawerGaps && d.budget3.drawerGaps.length)
-          ? '<div style="background:#FFF8E8;border:1px solid #F2C36B;border-radius:10px;padding:9px 11px;font-size:11.5px;line-height:1.85;color:#6B4E00;margin-bottom:8px">'
-            + '<b>الخزنة مش مسجلة في:</b> ' + esc(d.budget3.drawerGapsNote || '') + '</div>'
-          : '')
-      + rt.map(function (x) {
-          return '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.label) + (x.kind === 'pair' ? ' (فترة واحدة)' : '') + '</div>'
-            + '<div class="row-s">' + (x.note ? esc(x.note) : 'شهر لوحده') + '</div></div>'
-            + '<div class="row-v"><b>' + (x.value === null ? '—' : egp(x.value)) + '</b></div></div>';
-        }).join('')
-      + '<div style="margin-top:10px;font-size:11.5px;line-height:1.9;color:var(--muted)">'
-      + (pos.length ? 'في ' + pos.length + ' فترة الكاش اللي خرج أكتر من اللي الربح يفسره بمجموع ' + egp(sumPos) + ' ج.م — ده شكل السحب الشخصي. ' : '')
-      + (neg.length ? 'وفي ' + neg.length + ' فترة الرقم سالب بمجموع ' + egp(sumNeg) + ' ج.م — يعني فلوس دخلت من بره النشاط. ' : '')
-      + 'مش بنسمي أي شهر «سحب» لحد ما يتأكد — وفرست مش مقصوص على آخر الشهر فالشهور اللي فيها حركة كبيرة بتتقري مع اللي جنبها.'
-      + '</div></div>';
   }
 
   /* ---------- ٢ب. ضبط المخزون على مستوى السنة ---------- */
