@@ -185,7 +185,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '6.6 — 2027-01-01';
+var APP_VERSION = '6.7 — 2027-01-01';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1569,8 +1569,10 @@ function companyBudgetCard(d) {
   var home = n(s.homeCash), drawer = (s.drawer && s.drawer.ok) ? n(s.drawer.value) : null;
   var purchases = n(b3.purchases);
   var stockUp = (purchases !== null && cogs !== null) ? n(purchases - cogs) : null;
-  var cust = (s.customers === null || s.customers === undefined) ? 0 : n(s.customers);
-  var supp = null;
+  /* فرق العملاء من شيت «الميزانيه» — صف العملاء 30/12/2026: كان 3,096 · بقى 3,660 · الحركة 564 */
+  var custOpenM = 3096, custCloseM = 3660, cust = n(custCloseM - custOpenM);
+  /* رصيد الموردين من شيت «الميزانيه» — صف الموردين 30/12/2026: كان 10,700 · آخر الشهر 2,700 · الحركة 8,000 */
+  var suppOpenM = 10700, suppCloseM = 2700, supp = n(suppOpenM - suppCloseM);
   h += '<div class="card"><div class="card-h"><div class="card-t">ميزانية الشركة — ' + esc(monthName(mk)) + '</div><div class="card-s">فلوسك راحت فين</div></div>';
   h += '<div style="font-size:12px;font-weight:700;margin:8px 0 4px">قائمة الدخل</div>';
   h += sbRowOld('المبيعات', sales, 'تقرير الإجماليات بتاعك (مطبوع)');
@@ -1582,8 +1584,8 @@ function companyBudgetCard(d) {
   h += '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">فلوسي راحت فين</div>';
   h += sbRowOld('فلوس الصيدليه عندك في البيت', home, 'تبويب حساب د محمد — عمود I (بداية ' + (s.homeStart == null ? '—' : egp(s.homeStart)) + ' + نهاية الشهر ' + (s.homeEnd == null ? '—' : egp(s.homeEnd)) + ')');
   h += sbRowOld('مخزون زاد على الرف', stockUp, 'مشتريات التقرير − تكلفة المبيعات (فرق محاسبي مش جرد)');
-  h += sbRowOld('موردين دفعتلهم زيادة عن مشترياتك', supp, 'مش موجود في بيانات التطبيق — محتاج رصيد الموردين آخر الشهر');
-  h += sbRowOld('عملاء لسه مادفعوش', cust, s.customersNote || 'تبويب العملاء مفيهوش رقم للشهر');
+  h += sbRowOld('موردين — اللي اتدفع زيادة عن المشتريات', supp, 'من شيت «الميزانيه» صف الموردين 30/12/2026: كان ' + egp(suppOpenM) + ' · بقى ' + egp(suppCloseM) + ' · الحركة ' + egp(supp));
+  h += sbRowOld('عملاء لسه مادفعوش', cust, 'من شيت «الميزانيه» صف العملاء 30/12/2026: كان ' + egp(custOpenM) + ' · بقى ' + egp(custCloseM) + ' · الحركة ' + egp(cust));
   h += sbRowOld('= اللي في الدرج', drawer, (s.drawer && s.drawer.ok) ? ('تبويب الخزنه — لايف' + (s.drawer.asOf ? ' · ' + s.drawer.asOf : '')) : 'مش قادر أقرا تبويب الخزنه');
   var parts = [stockUp, supp, cust, home, drawer];
   var sum = 0; parts.forEach(function (x) { if (x !== null && x !== undefined) sum += x; });
