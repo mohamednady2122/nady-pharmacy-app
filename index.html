@@ -185,7 +185,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxThLwkqnZGA1O6hPZARwwKSyvxZQWladM5G4Xzaj8gCbmE9bxM6luVuoG_pv-2mSlK/exec";
-var APP_VERSION = '6.5 — 2026-12-31';
+var APP_VERSION = '6.6 — 2027-01-01';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -319,12 +319,15 @@ function load(attempt) {
     var t0 = Date.now();
     var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     var to = setTimeout(function () { if (ctl) ctl.abort(); }, 45000);
-    fetch(API_BASE + '?page=api&t=' + Date.now(), ctl ? { signal: ctl.signal, cache: 'no-store' } : { cache: 'no-store' })
+    var freshQ = '';
+    try { if (localStorage.getItem('nadyAppVer') !== APP_VERSION) freshQ = '&fresh=1'; } catch (eFV) {}
+    fetch(API_BASE + '?page=api&t=' + Date.now() + freshQ, ctl ? { signal: ctl.signal, cache: 'no-store' } : { cache: 'no-store' })
       .then(function (r) {
         clearTimeout(to);
         if (!r.ok) { cb(null, 'fetch: رد ' + r.status); return; }
         return r.text().then(function (t) {
-          try { var d = JSON.parse(t); if (d && d.locked) {
+          try { var d = JSON.parse(t); try { localStorage.setItem('nadyAppVer', APP_VERSION); } catch (eSV) {}
+            if (d && d.locked) {
             if (!APP.lockTried) { APP.lockTried = 1; setTimeout(function () { load(); }, 1500); return; }
             lockOut(); return; } cb(d && d.ok !== false ? d : null, 'fetch: JSON بدون ok'); }
           catch (e) { cb(null, 'fetch: الرد مش JSON (' + t.slice(0, 40).replace(/\s+/g, ' ') + ')'); }
@@ -1544,6 +1547,55 @@ function bSummarySentences(m) {
 
 function r2f(v) { return Math.round((Number(v) || 0) * 100) / 100; }
 
+
+/* ===== ميزانية الشركة — كارت مبسط: كسبت كام وفلوسك راحت فين ===== */
+function toggleCompanyBudget() { APP.sbOpen = !APP.sbOpen; render(); }
+function sbRowOld(label, val, src, strong, neg) {
+  var v = (val === null || val === undefined || isNaN(val)) ? null : Math.round(val * 100) / 100;
+  var shown = (v === null) ? '<span style="color:#b45309">مفيش بيانات</span>' : ((neg ? '− ' : '') + egp(Math.abs(v)));
+  return '<div class="row"' + (strong ? ' style="font-weight:700"' : '') + '><div class="row-main"><div class="row-t">' + esc(label) + '</div>'
+    + '<div class="row-s" style="font-size:11px">' + esc(src || '') + '</div></div><div class="row-v">' + shown + '</div></div>';
+}
+function companyBudgetCard(d) {
+  var s = (d && d.simple) || {};
+  var mk = s.month || '2026-12';
+  var b3 = ((d.budget3 && d.budget3.months) || []).filter(function (x) { return x.month === mk; })[0] || {};
+  var open = !!APP.sbOpen;
+  var h = '<div class="card" style="padding:0;margin-top:0"><button class="mchip" style="width:100%;border-radius:0;font-size:13px" onclick="toggleCompanyBudget()">'
+    + (open ? 'إخفاء ميزانية الشركة' : 'ميزانية الشركة — كسبت كام وفلوسك راحت فين') + '</button></div>';
+  if (!open) return h;
+  function n(x) { return (x === null || x === undefined || isNaN(x)) ? null : Math.round(x * 100) / 100; }
+  var sales = n(b3.sales), cogs = n(b3.cogs), gross = n(b3.grossProfit), opex = n(b3.opex), net = n(b3.netProfit);
+  var home = n(s.homeCash), drawer = (s.drawer && s.drawer.ok) ? n(s.drawer.value) : null;
+  var purchases = n(b3.purchases);
+  var stockUp = (purchases !== null && cogs !== null) ? n(purchases - cogs) : null;
+  var cust = (s.customers === null || s.customers === undefined) ? 0 : n(s.customers);
+  var supp = null;
+  h += '<div class="card"><div class="card-h"><div class="card-t">ميزانية الشركة — ' + esc(monthName(mk)) + '</div><div class="card-s">فلوسك راحت فين</div></div>';
+  h += '<div style="font-size:12px;font-weight:700;margin:8px 0 4px">قائمة الدخل</div>';
+  h += sbRowOld('المبيعات', sales, 'تقرير الإجماليات بتاعك (مطبوع)');
+  h += sbRowOld('− تكلفة المبيعات', cogs, 'تقرير الإجماليات', false, true);
+  h += sbRowOld('= الربح', gross, 'تقرير الإجماليات', true);
+  h += sbRowOld('− مصاريف التشغيل', opex, 'تبويب مصروفات التشغيل');
+  h += sbRowOld('= كسبت', net, 'الربح − المصاريف (المرتب مسجل في حسابه ومش مضاف تاني)', true);
+  if (s.salary) h += '<div style="font-size:11px;color:#6b7280;margin:2px 0 8px">مرتب د محمد ' + egp(s.salary) + ' متسجل في «حساب د محمد» يوم 31/12.</div>';
+  h += '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">فلوسي راحت فين</div>';
+  h += sbRowOld('فلوس الصيدليه عندك في البيت', home, 'تبويب حساب د محمد — عمود I (بداية ' + (s.homeStart == null ? '—' : egp(s.homeStart)) + ' + نهاية الشهر ' + (s.homeEnd == null ? '—' : egp(s.homeEnd)) + ')');
+  h += sbRowOld('مخزون زاد على الرف', stockUp, 'مشتريات التقرير − تكلفة المبيعات (فرق محاسبي مش جرد)');
+  h += sbRowOld('موردين دفعتلهم زيادة عن مشترياتك', supp, 'مش موجود في بيانات التطبيق — محتاج رصيد الموردين آخر الشهر');
+  h += sbRowOld('عملاء لسه مادفعوش', cust, s.customersNote || 'تبويب العملاء مفيهوش رقم للشهر');
+  h += sbRowOld('= اللي في الدرج', drawer, (s.drawer && s.drawer.ok) ? ('تبويب الخزنه — لايف' + (s.drawer.asOf ? ' · ' + s.drawer.asOf : '')) : 'مش قادر أقرا تبويب الخزنه');
+  var parts = [stockUp, supp, cust, home, drawer];
+  var sum = 0; parts.forEach(function (x) { if (x !== null && x !== undefined) sum += x; });
+  var rest = (net === null) ? null : n(net - sum);
+  h += '<div style="margin-top:10px;padding-top:8px;border-top:1px dashed #d1d5db">';
+  if (rest === null) h += '<div style="font-size:12px;color:#b45309">مش قادر أحسب الفرق — فيه سطر من غير بيانات فوق.</div>';
+  else if (Math.abs(rest) < 1) h += '<div style="font-size:12px;font-weight:700;color:#047857">الحساب مقفول — مفيش فرق.</div>';
+  else h += '<div style="font-size:12px;font-weight:700">فرق غير مفسّر: ' + egp(rest) + '</div><div style="font-size:11px;color:#6b7280">ده اللي لسه مش عارفين راح فين — بيظهر بالرقم ومش بيتخفي.</div>';
+  h += '</div></div>';
+  return h;
+}
+
 function screenBudget() {
   var d = APP.data || {};
   var rows = bRows3().filter(function (r) { return r.sales !== null && r.sales !== undefined; });
@@ -1558,7 +1610,7 @@ function screenBudget() {
   var b3 = d.budget3 || {};
   var lg = b3.ledger || null;
 
-  var h = bHero(m);
+  var h = companyBudgetCard(d) + bHero(m);
   if (m.opexLow) h += '<div class="card" style="border-right:3px solid var(--warn);font-size:12px;line-height:1.7">'
     + 'مصروفات الشهر أقل من نص باقي الشهور — ممكن تكون ناقصة، وده بيخلي الربح يبان أعلى.</div>';
   if (m.reportBoundary) h += '<div class="card" style="border-right:3px solid var(--warn);font-size:12px;line-height:1.7">'
