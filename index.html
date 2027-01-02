@@ -185,7 +185,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbwx-4PuS5ho8DJbM7253IRrd7-GGmydi-yhaYFAOnTw-fNDWZG2n1gr8w6ClGOykOV-/exec";
-var APP_VERSION = '6.14 - 2027-01-02';
+var APP_VERSION = '6.15 - 2027-01-02';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1621,13 +1621,19 @@ function companyBudgetCard(d) {
   h += sbRowOld('موردين — اللي اتدفع زيادة عن المشتريات', supp, miz
     ? ('من شيت «الميزانيه»: كان ' + egp(suppOpenM) + ' · بقى ' + egp(suppCloseM) + ' · الحركة ' + egp(supp))
     : 'مفيش أرقام موردين مسجلة للشهر ده في «الميزانيه» — بتتسجل قبل ما تتحسب');
+  /* رصيد المالك مش من أرصدة العملاء: بيتحوّل على حسابه في الشيت آخر الشهر وبيتصفّر على الجهاز.
+     بيظهر تحت للتحقق بس — مش بيتضاف ولا بيتخصم من اللي ليك. */
   var ownerBal = (m.ownerTotal === undefined || m.ownerTotal === null) ? null : n(m.ownerTotal);
-  var realCust = (m.customers === undefined || m.customers === null) ? null : n(m.customers);
-  if (ownerBal !== null && realCust !== null) realCust = n(realCust - ownerBal);
+  var realCust = (m.customersReal !== undefined && m.customersReal !== null) ? n(m.customersReal)
+    : ((m.customers === undefined || m.customers === null) ? null : n(m.customers));
   h += sbRowOld('عملاء لسه مادفعوش', cust, miz
     ? ('من شيت «الميزانيه»: كان ' + egp(custOpenM) + ' · بقى ' + egp(custCloseM) + ' · الحركة ' + egp(cust))
     : 'مفيش أرقام عملاء مسجلة للشهر ده في «الميزانيه» — بتتسجل قبل ما تتحسب');
-  if (ownerBal !== null) h += sbRowOld('منهم رصيد المالك (حسابك انت)', ownerBal, 'من ملف العملاء — مش مديونية عميل، ومتشال من رقم العملاء اللي فوق');
+  if (ownerBal !== null && Math.abs(ownerBal) >= 1) {
+    h += '<div class="card-s" style="margin-top:6px">رصيد المالك في الملف: ' + egp(ownerBal) + ' — بيتحوّل على حسابك آخر الشهر وبيتصفّر على الجهاز، فمش داخل في أرصدة العملاء ومش في الحساب.</div>';
+  } else if (ownerBal !== null) {
+    h += '<div class="card-s" style="margin-top:6px">رصيد المالك في الملف صفر — زي ما المفروض يكون آخر الشهر.</div>';
+  }
   h += sbRowOld('= اللي في الدرج', drawer, (s.drawer && s.drawer.ok) ? ('تبويب الخزنه — لايف' + (s.drawer.asOf ? ' · ' + s.drawer.asOf : '')) : 'مش قادر أقرا تبويب الخزنه');
   var parts = [stockUp, supp, cust, home, drawer];
   var sum = 0; parts.forEach(function (x) { if (x !== null && x !== undefined) sum += x; });
@@ -1767,8 +1773,12 @@ function screenBudget() {
     + '<div style="font-size:12px;font-weight:800;margin-top:8px;color:var(--ok)">لينا</div>'
     + tRow('رصيد الخزنة', m.cashClose, m.cashSource === 'sheet' ? 'مقروء من تبويب «الخزنه»'
         : (m.cashSource === 'balance' ? 'من تبويب «الميزانيه» — آخر المده' : null))
-    + tRow('عملاء (أرصدة)', m.customers, m.custSource === 'file'
-        ? 'من ملف العملاء — رصيد حالي مش مبيعات آجلة متراكمة' : 'من ملف المبيعات (تقديري)')
+    + tRow('عملاء (أرصدة)', (m.customersReal !== undefined && m.customersReal !== null) ? m.customersReal : m.customers,
+        (m.customersReal !== undefined && m.customersReal !== null)
+          ? 'من ملف العملاء — عملاء حقيقيين بس، ورصيد المالك مش داخل'
+          : (m.custSource === 'file' ? 'من ملف العملاء — رصيد حالي مش مبيعات آجلة متراكمة' : 'من ملف المبيعات (تقديري)'))
+    + ((m.ownerTotal === undefined || m.ownerTotal === null || Math.abs(m.ownerTotal) < 1) ? ''
+        : '<div class="card-s" style="margin-top:-2px;margin-bottom:6px">رصيد المالك في الملف ' + egp(m.ownerTotal) + ' — بيتحوّل على حسابه آخر الشهر وبيتصفّر، ومش داخل في العملاء فوق.</div>')
     + tRow('مخزون آخر الشهر بالتكلفة', m.stockClose, 'من شيت المخزون')
     /* تقسيم المخزون أدوية/غير أدوية: بيتبني لما يوصل تصدير فيه عمود التصنيف —
        ساعتها بنضيف سطرين هنا من budget3.stockSplit (adوية / غير أدوية) ومش بنخمّن من اسم الصنف. */
