@@ -185,7 +185,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbwx-4PuS5ho8DJbM7253IRrd7-GGmydi-yhaYFAOnTw-fNDWZG2n1gr8w6ClGOykOV-/exec";
-var APP_VERSION = '6.13 - 2027-01-02';
+var APP_VERSION = '6.14 - 2027-01-02';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1550,7 +1550,7 @@ function r2f(v) { return Math.round((Number(v) || 0) * 100) / 100; }
 /* أرقام «الميزانيه» اللي بتتغذى منها الميزانية، شهر بشهر.
    الشهر بيتسجل مرة واحدة بأرقامه؛ الشهور اللي مش هنا بتظهر «مفيش بيانات» مش أرقام شهر تاني. */
 var MIZ_MONTHS = {
-  '2026-12': { suppOpen: 10700, suppClose: 2700, custOpen: 3096, custClose: 3660 }
+  '2026-12': { suppOpen: 10700, suppClose: 2700, custOpen: 3096, custClose: 3660, opex: 20600 }
 };
 
 /* الشهر الحالي بحساب يوم ٤ الفجر — بيتحرك لوحده مع التاريخ، مفيش شهر ثابت في الكود */
@@ -1585,13 +1585,16 @@ function companyBudgetCard(d) {
     + (open ? 'إخفاء ميزانية الشركة' : 'ميزانية الشركة — كسبت كام وفلوسك راحت فين') + '</button></div>';
   if (!open) return h;
   function n(x) { return (x === null || x === undefined || isNaN(x)) ? null : Math.round(x * 100) / 100; }
-  var sales = n(b3.sales), cogs = n(b3.cogs), gross = n(b3.grossProfit), opex = n(b3.opex), net = n(b3.netProfit);
-  var home = n(s.homeCash), drawer = (s.drawer && s.drawer.ok) ? n(s.drawer.value) : null;
-  var purchases = n(b3.purchases);
-  var stockUp = (purchases !== null && cogs !== null) ? n(purchases - cogs) : null;
   /* أرقام «الميزانيه» لكل شهر على حدة — مش ثابتة في الكود. شهر مش مسجل = مفيش بيانات،
      ومش بيورث أرقام الشهر اللي قبله. */
   var miz = MIZ_MONTHS[mk] || null;
+  var sales = n(b3.sales), cogs = n(b3.cogs), gross = n(b3.grossProfit);
+  /* مصاريف التشغيل من شيت «الميزانيه» — مش من التقرير. الكارت بيحسب كسبت بنفسه. */
+  var opex = miz ? n(miz.opex) : null;
+  var net = (gross !== null && opex !== null) ? n(gross - opex) : null;
+  var home = n(s.homeCash), drawer = (s.drawer && s.drawer.ok) ? n(s.drawer.value) : null;
+  var purchases = n(b3.purchases);
+  var stockUp = (purchases !== null && cogs !== null) ? n(purchases - cogs) : null;
   var custOpenM = miz ? miz.custOpen : null, custCloseM = miz ? miz.custClose : null;
   var cust = (custOpenM !== null && custCloseM !== null) ? n(custCloseM - custOpenM) : null;
   var suppOpenM = miz ? miz.suppOpen : null, suppCloseM = miz ? miz.suppClose : null;
@@ -1605,8 +1608,12 @@ function companyBudgetCard(d) {
     : 'محسوبة من تكلفة الأصناف × الكمية — مش رقم التقرير، وممكن تفرق عنه', false, true);
   if (!cogsFromReport && cogs !== null) h += '<div style="font-size:11px;color:#8A5A00;margin:2px 0 6px">التكلفة دي محسوبة مش مقروءة: تقريرك بيقول 198,266.54، والحساب من الأصناف بيدي رقم تاني — الفرق بيبان في الربح.</div>';
   h += sbRowOld('= الربح', gross, 'تقرير الإجماليات', true);
-  h += sbRowOld('− مصاريف التشغيل', opex, 'تبويب مصروفات التشغيل');
-  h += sbRowOld('= كسبت', net, 'الربح − المصاريف (المرتب مسجل في حسابه ومش مضاف تاني)', true);
+  h += sbRowOld('− مصاريف التشغيل', opex, miz
+    ? 'من شيت «الميزانيه» — مصاريف التشغيل (تقريرك بيقول 20,585، والفرق 15 من التقريب للمئات في شيتك)'
+    : 'مفيش مصاريف تشغيل مسجلة للشهر ده في «الميزانيه» — بتتسجل قبل ما تتحسب');
+  h += sbRowOld('= كسبت', net, miz
+    ? 'الربح − مصاريف «الميزانيه» (المرتب مسجل في حسابه ومش مضاف تاني)'
+    : 'مش محسوب — محتاج مصاريف الشهر من «الميزانيه»', true);
   if (s.salary) h += '<div style="font-size:11px;color:#6b7280;margin:2px 0 8px">مرتب د محمد ' + egp(s.salary) + ' متسجل في «حساب د محمد» يوم 31/12.</div>';
   h += '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">فلوسي راحت فين</div>';
   h += sbRowOld('فلوس الصيدليه عندك في البيت', home, 'تبويب حساب د محمد — عمود I (بداية ' + (s.homeStart == null ? '—' : egp(s.homeStart)) + ' + نهاية الشهر ' + (s.homeEnd == null ? '—' : egp(s.homeEnd)) + ')');
