@@ -185,7 +185,7 @@ var LOGO_LOCKUP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAD9CAIAAAC
 /* ---------- state ---------- */
 var SS_ID = '1Zm1xgqTllRac5oG8qh2rg93XwSL1oQdMyvgTX574_P4';
 var API_BASE = "https://script.google.com/macros/s/AKfycbxR8LYKqungcRM_vfkUD9iRM71yX196rSANV87Juol2SWWgoNh9oEFAC4rvTFgrgFsR/exec";
-var APP_VERSION = '6.11 - 2027-01-02';
+var APP_VERSION = '6.12 - 2027-01-02';
 var APP = { data: null, screen: 'dash', loading: true, error: '', demo: false, month: '', bMonth: '', q: '', rcls: 'med' };
 
 var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -1547,6 +1547,12 @@ function bSummarySentences(m) {
 
 function r2f(v) { return Math.round((Number(v) || 0) * 100) / 100; }
 
+/* أرقام «الميزانيه» اللي بتتغذى منها الميزانية، شهر بشهر.
+   الشهر بيتسجل مرة واحدة بأرقامه؛ الشهور اللي مش هنا بتظهر «مفيش بيانات» مش أرقام شهر تاني. */
+var MIZ_MONTHS = {
+  '2026-12': { suppOpen: 10700, suppClose: 2700, custOpen: 3096, custClose: 3660 }
+};
+
 /* الشهر الحالي بحساب يوم ٤ الفجر — بيتحرك لوحده مع التاريخ، مفيش شهر ثابت في الكود */
 function curMonthKey() {
   var d = new Date();
@@ -1583,14 +1589,21 @@ function companyBudgetCard(d) {
   var home = n(s.homeCash), drawer = (s.drawer && s.drawer.ok) ? n(s.drawer.value) : null;
   var purchases = n(b3.purchases);
   var stockUp = (purchases !== null && cogs !== null) ? n(purchases - cogs) : null;
-  /* فرق العملاء من شيت «الميزانيه» — صف العملاء 30/12/2026: كان 3,096 · بقى 3,660 · الحركة 564 */
-  var custOpenM = 3096, custCloseM = 3660, cust = n(custCloseM - custOpenM);
-  /* رصيد الموردين من شيت «الميزانيه» — صف الموردين 30/12/2026: كان 10,700 · آخر الشهر 2,700 · الحركة 8,000 */
-  var suppOpenM = 10700, suppCloseM = 2700, supp = n(suppOpenM - suppCloseM);
+  /* أرقام «الميزانيه» لكل شهر على حدة — مش ثابتة في الكود. شهر مش مسجل = مفيش بيانات،
+     ومش بيورث أرقام الشهر اللي قبله. */
+  var miz = MIZ_MONTHS[mk] || null;
+  var custOpenM = miz ? miz.custOpen : null, custCloseM = miz ? miz.custClose : null;
+  var cust = (custOpenM !== null && custCloseM !== null) ? n(custCloseM - custOpenM) : null;
+  var suppOpenM = miz ? miz.suppOpen : null, suppCloseM = miz ? miz.suppClose : null;
+  var supp = (suppOpenM !== null && suppCloseM !== null) ? n(suppOpenM - suppCloseM) : null;
   h += '<div class="card"><div class="card-h"><div class="card-t">ميزانية الشركة — ' + esc(monthName(mk)) + '</div><div class="card-s">فلوسك راحت فين</div></div>';
   h += '<div style="font-size:12px;font-weight:700;margin:8px 0 4px">قائمة الدخل</div>';
   h += sbRowOld('المبيعات', sales, 'تقرير الإجماليات بتاعك (مطبوع)');
-  h += sbRowOld('− تكلفة المبيعات', cogs, 'تقرير الإجماليات', false, true);
+  var cogsFromReport = (b3.cogsSource === 'report');
+  h += sbRowOld('− تكلفة المبيعات', cogs, cogsFromReport
+    ? 'تقرير الإجماليات'
+    : 'محسوبة من تكلفة الأصناف × الكمية — مش رقم التقرير، وممكن تفرق عنه', false, true);
+  if (!cogsFromReport && cogs !== null) h += '<div style="font-size:11px;color:#8A5A00;margin:2px 0 6px">التكلفة دي محسوبة مش مقروءة: تقريرك بيقول 198,266.54، والحساب من الأصناف بيدي رقم تاني — الفرق بيبان في الربح.</div>';
   h += sbRowOld('= الربح', gross, 'تقرير الإجماليات', true);
   h += sbRowOld('− مصاريف التشغيل', opex, 'تبويب مصروفات التشغيل');
   h += sbRowOld('= كسبت', net, 'الربح − المصاريف (المرتب مسجل في حسابه ومش مضاف تاني)', true);
@@ -1598,8 +1611,16 @@ function companyBudgetCard(d) {
   h += '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">فلوسي راحت فين</div>';
   h += sbRowOld('فلوس الصيدليه عندك في البيت', home, 'تبويب حساب د محمد — عمود I (بداية ' + (s.homeStart == null ? '—' : egp(s.homeStart)) + ' + نهاية الشهر ' + (s.homeEnd == null ? '—' : egp(s.homeEnd)) + ')');
   h += sbRowOld('مخزون زاد على الرف', stockUp, 'مشتريات التقرير − تكلفة المبيعات (فرق محاسبي مش جرد)');
-  h += sbRowOld('موردين — اللي اتدفع زيادة عن المشتريات', supp, 'من شيت «الميزانيه» صف الموردين 30/12/2026: كان ' + egp(suppOpenM) + ' · بقى ' + egp(suppCloseM) + ' · الحركة ' + egp(supp));
-  h += sbRowOld('عملاء لسه مادفعوش', cust, 'من شيت «الميزانيه» صف العملاء 30/12/2026: كان ' + egp(custOpenM) + ' · بقى ' + egp(custCloseM) + ' · الحركة ' + egp(cust));
+  h += sbRowOld('موردين — اللي اتدفع زيادة عن المشتريات', supp, miz
+    ? ('من شيت «الميزانيه»: كان ' + egp(suppOpenM) + ' · بقى ' + egp(suppCloseM) + ' · الحركة ' + egp(supp))
+    : 'مفيش أرقام موردين مسجلة للشهر ده في «الميزانيه» — بتتسجل قبل ما تتحسب');
+  var ownerBal = (m.ownerTotal === undefined || m.ownerTotal === null) ? null : n(m.ownerTotal);
+  var realCust = (m.customers === undefined || m.customers === null) ? null : n(m.customers);
+  if (ownerBal !== null && realCust !== null) realCust = n(realCust - ownerBal);
+  h += sbRowOld('عملاء لسه مادفعوش', cust, miz
+    ? ('من شيت «الميزانيه»: كان ' + egp(custOpenM) + ' · بقى ' + egp(custCloseM) + ' · الحركة ' + egp(cust))
+    : 'مفيش أرقام عملاء مسجلة للشهر ده في «الميزانيه» — بتتسجل قبل ما تتحسب');
+  if (ownerBal !== null) h += sbRowOld('منهم رصيد المالك (حسابك انت)', ownerBal, 'من ملف العملاء — مش مديونية عميل، ومتشال من رقم العملاء اللي فوق');
   h += sbRowOld('= اللي في الدرج', drawer, (s.drawer && s.drawer.ok) ? ('تبويب الخزنه — لايف' + (s.drawer.asOf ? ' · ' + s.drawer.asOf : '')) : 'مش قادر أقرا تبويب الخزنه');
   var parts = [stockUp, supp, cust, home, drawer];
   var sum = 0; parts.forEach(function (x) { if (x !== null && x !== undefined) sum += x; });
@@ -1675,6 +1696,9 @@ function screenBudget() {
   var useHisCust = (m.custHisChange !== undefined && m.custHisChange !== null);
   var bStock = useHisStock ? m.stockHisChange : dStock;
   var bCust = useHisCust ? m.custHisChange : dCust;
+  var bridgeExp = (m.netProfit !== null && bCust !== null && bStock !== null && dSupp !== null && m.goodsDraw !== null)
+    ? r2f(m.netProfit - bCust - bStock + dSupp - m.goodsDraw) : null;
+  var gapNow = (bridgeExp !== null && m.cashChange !== null) ? r2f(bridgeExp - m.cashChange) : null;
   h += '<div class="card"><div class="card-h"><div class="card-t">٢. الجسر من الربح للكاش</div><div class="card-s">من «كسبت كام» لـ«معاك كام»</div></div>'
     + tRow('صافي الربح', m.netProfit, 'اللي فوق')
     + tRow('− زيادة العملاء', bCust === null ? null : bCust, useHisCust
@@ -1685,10 +1709,11 @@ function screenBudget() {
         : (m.stockImplied !== undefined ? 'مستنتج من المشتريات والتكلفة — مش جرد' : 'بضاعة اتحولت لكاش أو العكس'))
     + tRow('+ حركة فرست', dSupp, 'اللي عليك لفرست زاد ولا قل — رصيده ' + (m.suppliers === null ? '—' : egp(m.suppliers)))
     + tRow('− سحب بضاعة', m.goodsDraw, 'بضاعة أخدتها لنفسك — مش مصروف')
+    + tRow('= المفروض يفضل معاك من الربح', bridgeExp, 'صافي الربح − زيادة العملاء − زيادة المخزون + حركة فرست − سحب بضاعة', true)
     + tRow('التغير الفعلي في الخزنة', m.cashChange, m.cashSource === 'sheet'
         ? 'من تبويب «الخزنه» في شيتك — مقروء ' + (d.generatedAt ? niceDate_(d.generatedAt) : '')
         : (m.cashSource === 'balance' ? 'من تبويب «الميزانيه» — عمود آخر المده' : 'من اللي كتبته'))
-    + tRow('= اللي راح في المخزون وفي جيبك', m.combined, 'صافي الربح + حركة فرست − حركة الخزنة', true)
+    + tRow('= الفرق اللي مش مفسر', gapNow, 'المفروض يفضل − اللي حصل فعلاً. مش سحب مسجل ومش مخزون — فرق لسه محدش عارف مكانه', true)
     + ((m.caveats && m.caveats.length)
         ? '<div style="margin-top:10px;background:#FFF8E8;border:1px solid #F2C36B;border-radius:10px;padding:9px 11px;font-size:11.5px;line-height:1.85;color:#6B4E00">'
           + m.caveats.map(function (c) { return '• ' + esc(c); }).join('<br>') + '</div>'
